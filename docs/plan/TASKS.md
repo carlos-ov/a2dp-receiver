@@ -83,7 +83,16 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
   `ResourceManager` and produced 212 identical lines. The only intentional value
   change is the `TrayTooltipFormat` brand. Update-checker strings are omitted by
   ADR-0005.
-- [ ] **CORE-09** Device record and sorting. Depends on FND-01.
+- [x] **CORE-09** Device record and sorting. Depends on FND-01. Owner: agent.
+  Evidence: `a2dp-core/src/device.rs`, 17 passing device tests. The catalog keeps
+  the upstream ordinal-ID dictionary semantics: upsert replaces by exact ID,
+  remove returns the previous record, and iteration is deterministic. `sorted()`
+  returns a snapshot ordered by a Unicode case- and diacritic-insensitive key
+  with deterministic name and ID tie-breaks. A differential harness compared 28
+  ASCII, accented, and ligature names in `en-US` and `pt-BR` against .NET
+  `StringComparer.CurrentCultureIgnoreCase` and produced 56 identical lines.
+  Full ICU collation is intentionally replaced by the documented approximation;
+  `unicode-normalization` was added and passed the license gate.
 
 All CORE tasks require `cargo test -p a2dp-core` to pass locally on Windows,
 and `a2dp-core` must remain free of Windows dependencies so the retained CI

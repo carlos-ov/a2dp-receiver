@@ -9,6 +9,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod device;
 pub mod diagnostics;
 pub mod health;
 pub mod i18n;
@@ -19,6 +20,7 @@ pub mod settings;
 pub mod state;
 pub mod version;
 
+pub use device::{DeviceCatalog, DeviceRecord};
 pub use diagnostics::{
     DEFAULT_CAPACITY, DEFAULT_SUBSCRIPTION_CAPACITY, DiagnosticsClock, DiagnosticsError,
     DiagnosticsReport, DiagnosticsSink, DiagnosticsSubscription, SystemClock, format_timestamp,

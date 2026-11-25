@@ -20,6 +20,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Redaction | Device IDs and user paths in the copyable report | APP-04 | pending |
 | Log file | 2 MiB rotation, bounded writer | CORE-07 | done |
 | i18n | English, neutral `pt` shared by pt-BR/pt-PT, English fallback | CORE-08 | done |
+| Device list | ID-keyed records, case-insensitive name sort | CORE-09 | done |
 | Source enumeration | Paired A2DP sources via DeviceWatcher | WIN-02 | pending |
 | Connection lifecycle | Start/Open/Close, state events, stale-event guard | WIN-03 | pending |
 | Open timeout | Abandon a stuck `OpenAsync`, never reuse it | WIN-03, APP-01 | pending |
@@ -51,6 +52,10 @@ cite the upstream file or test it reproduces. Differences require an ADR.
   shared by pt-BR and pt-PT, and unsupported languages fall back to English.
 - Update-checker strings are not ported; the catalogs contain only strings the
   application still uses. The tray tooltip uses the new product name.
+- Device names are sorted with a Unicode case- and diacritic-insensitive key
+  instead of full `CurrentCultureIgnoreCase` collation. The approximation folds
+  Latin diacritics and common ligatures; the order matched .NET for the supported
+  languages in the differential harness.
 - Diagnostics events are bounded subscriptions. A slow subscriber drops entries
   instead of blocking the Bluetooth worker; the ring buffer keeps them.
 
