@@ -82,15 +82,20 @@ fn main() {
     };
     let start_hidden = std::env::args().any(|arg| arg.eq_ignore_ascii_case("--background"));
 
+    let title = format!(
+        "A2DP Receiver {}",
+        a2dp_app::version_info::display_version()
+    );
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
+            .with_title(title.clone())
             .with_inner_size(INITIAL_SIZE)
             .with_min_inner_size(MINIMUM_SIZE),
         ..Default::default()
     };
 
     let result = eframe::run_native(
-        "A2DP Receiver",
+        &title,
         options,
         Box::new(move |cc| {
             Ok(Box::new(ReceiverApp::new(

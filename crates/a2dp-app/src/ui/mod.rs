@@ -372,7 +372,14 @@ impl eframe::App for ReceiverApp {
                 ui.separator();
             }
 
-            ui.heading("A2DP Receiver");
+            ui.horizontal(|ui| {
+                ui.heading("A2DP Receiver");
+                ui.label(
+                    RichText::new(crate::version_info::display_version())
+                        .size(12.0)
+                        .color(palette.text_secondary),
+                );
+            });
             ui.label(strings.get(UiKey::Subtitle));
             ui.add_space(8.0);
 
@@ -409,10 +416,14 @@ impl eframe::App for ReceiverApp {
                 });
 
             ui.horizontal(|ui| {
-                let connect = ui.add_enabled(
-                    selected_device.is_some(),
-                    egui::Button::new(strings.get(UiKey::Connect)),
-                );
+                let can_connect = selected_device.is_some();
+                let connect =
+                    ui.add_enabled(can_connect, egui::Button::new(strings.get(UiKey::Connect)));
+                let connect = if can_connect {
+                    connect
+                } else {
+                    connect.on_disabled_hover_text(strings.get(UiKey::SelectSource))
+                };
                 if connect.clicked()
                     && let Some(device) = &selected_device
                 {
@@ -422,7 +433,17 @@ impl eframe::App for ReceiverApp {
                     }
                 }
 
-                if ui.button(strings.get(UiKey::Reconnect)).clicked()
+                let can_reconnect = host
+                    .settings()
+                    .target_device_id
+                    .as_deref()
+                    .is_some_and(|id| !id.trim().is_empty());
+                if ui
+                    .add_enabled(
+                        can_reconnect,
+                        egui::Button::new(strings.get(UiKey::Reconnect)),
+                    )
+                    .clicked()
                     && let Err(error) = host.reconnect()
                 {
                     next_message = Some((error.to_string(), true));
