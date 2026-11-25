@@ -21,15 +21,25 @@ Upstream contract: `F:\dev\bluetooth-audio-receiver\docs\TEST-MATRIX.md`.
 Preconditions: Windows 11, one paired A2DP source, default output device
 available, no other application holding the source.
 
-1. Launch the console harness. It must enumerate the paired source.
-2. Create, start, and open the connection.
+The console harness is `crates/a2dp-windows/examples/spike.rs`. From the
+repository root:
+
+```text
+cargo run -p a2dp-windows --example spike -- 1800
+```
+
+1. The harness lists the paired sources; select the phone.
+2. It creates, starts, and opens the connection.
 3. Play audio from the phone for 30 minutes without interruption.
-4. Observe `StateChanged` events and log them with timestamps.
-5. Close the connection and confirm the phone reports disconnected.
-6. Repeat with the window hidden and with the default output changed.
+4. The harness prints `StateChanged` events with elapsed timestamps.
+5. It closes the connection after 1800 seconds and the phone reports
+   disconnected.
+6. Repeat with the window hidden and with the default output changed once the
+   app shell exists (M5).
 
 Pass criteria: audio is audible for 30 minutes, no duplicate connection object,
-clean close, no panic, and the log shows the expected state sequence.
+clean close, no panic, and the console shows the expected state sequence. Attach
+the console excerpt to the signed hardware note.
 
 ## M3: Worker and reconnect matrix
 

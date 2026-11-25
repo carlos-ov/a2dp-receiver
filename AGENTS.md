@@ -1,11 +1,17 @@
 # AGENTS.md — A2DP Receiver (Rust)
 
-> **Status:** M0 (foundations) complete on 2026-11-25. M1 (core domain) is in
-> progress. The workspace, CI, licensing, ADRs, parity matrix, and hardware-test
-> contract exist. The version parser, settings store, connection state machine,
-> tone map, reconnect/health/notification policies, diagnostics ring buffer,
-> rotating file sink, i18n catalogs, and device catalog are ported; the rest of
-> the application behavior is not implemented yet.
+> **Status:** M0 (foundations) and M1 (core domain) are complete on 2026-11-25.
+> The M2 (WinRT platform) layer is implemented but its human hardware smoke test
+> is still pending. The workspace, CI, licensing, ADRs, parity matrix, and
+> hardware-test contract exist. The version parser, settings store, connection
+> state machine, tone map, reconnect/health/notification policies, diagnostics
+> ring buffer, rotating file sink, i18n catalogs, and device catalog are ported.
+> The Windows layer now has COM/MTA initialization, HRESULT and panic boundaries,
+> A2DP and paired-endpoint watchers, the connection lifecycle with an open
+> timeout, the default render endpoint, startup and theme registry values, single
+> instance and show event, power resume, the tray, known folders, the Windows 11
+> gate, and the application manifest. The application actor and UI are not
+> implemented yet.
 >
 > This repository is the Rust implementation. The upstream .NET repository at
 > `../bluetooth-audio-receiver` is the behavioral oracle. Do not modify it from

@@ -7,6 +7,15 @@ the human.
 
 Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
 
+## Milestone status
+
+- M0 Foundations: **done** on 2026-11-25.
+- M1 Core domain: **done** on 2026-11-25; 156 core tests.
+- M2 WinRT spike: **platform layer done; needs-hw**. WIN-01..11 are complete and
+  the real integration checks pass on this machine, but the M2 gate requires a
+  paired phone to play audio for 30 minutes. See `docs/HARDWARE-TESTS.md`.
+- M3 and later: pending.
+
 ## Foundations (M0)
 
 - [x] **FND-01** Workspace, pinned toolchain, lint configuration.
