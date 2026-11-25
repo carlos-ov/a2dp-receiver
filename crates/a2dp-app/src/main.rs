@@ -1,7 +1,7 @@
 //! A2DP Receiver application entry point.
 //!
-//! M0 is a scaffold. The egui shell, tray integration, and worker composition
-//! root arrive in APP-01 through APP-03.
+//! APP-01 provides the worker actor in the library. The composition root, UI,
+//! tray, and diagnostics panel arrive in APP-02 through APP-06.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -12,6 +12,7 @@ fn main() {
     // before starting the worker and UI.
     let _windows_layer_available = a2dp_windows::is_windows();
     let _version = a2dp_core::VERSION;
+    let _worker_config = a2dp_app::worker::WorkerConfig::default();
 }
 
 #[cfg(test)]

@@ -14,7 +14,8 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Tones | State-to-tone mapping | CORE-03 | done |
 | Reconnect | 1, 2, 5, 10, 20, 30 s backoff, 30 s cap | CORE-04 | done |
 | Health policy | 2 consecutive strikes, reset on a healthy observation | CORE-05 | done |
-| Health watchdog | 10 s interval, kick throttle 2 s | APP-01 | pending |
+| Health watchdog | 10 s interval, kick throttle 2 s | APP-01 | done |
+| Worker actor | Generation, retry, watchdog, kick, open timeout, shutdown | APP-01 | done |
 | Notifications | One balloon on connect, one on first loss | CORE-06 | done |
 | Diagnostics ring | 500 entries, timestamped, copyable report | CORE-07 | done |
 | Redaction | Device IDs and user paths in the copyable report | APP-04 | pending |
@@ -23,7 +24,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Device list | ID-keyed records, case-insensitive name sort | CORE-09 | done |
 | Source enumeration | Paired A2DP sources via DeviceWatcher | WIN-02 | done |
 | Connection lifecycle | Start/Open/Close, state events, stale-event guard | WIN-03 | done |
-| Open timeout | Abandon a stuck `OpenAsync`, never reuse it | WIN-03, APP-01 | in progress |
+| Open timeout | Abandon a stuck `OpenAsync`, never reuse it | WIN-03, APP-01 | done |
 | Default output | Resolve the default render endpoint name | WIN-04 | done |
 | Startup | `HKCU\...\Run`, `--background` | WIN-05 | done |
 | Theme | `AppsUseLightTheme`, default light, live switch | WIN-06 | done |
@@ -72,6 +73,15 @@ cite the upstream file or test it reproduces. Differences require an ADR.
   failed icon creation after five retries; the app shows the window instead.
 - Tray tooltips are truncated to 63 Unicode scalar values rather than 63 UTF-16
   code units; the result still fits the 128-unit Win32 buffer.
+- The worker serializes every connection operation on one thread. The upstream
+  duplicate-request guard is retained defensively, but the actor makes the
+  original two-concurrent-request race unreachable.
+- A source watcher creation failure is logged and the worker continues, instead
+  of aborting startup. Without the list, the user can still reconnect a saved
+  source.
+- After `OpenAsync` succeeds, the worker also checks the current Windows state.
+  A session that reports success but is already closed is treated as closed
+  during open, which is stricter than relying only on a queued event.
 
 ## Known unresolved items
 

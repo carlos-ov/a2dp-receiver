@@ -10,8 +10,9 @@
 > A2DP and paired-endpoint watchers, the connection lifecycle with an open
 > timeout, the default render endpoint, startup and theme registry values, single
 > instance and show event, power resume, the tray, known folders, the Windows 11
-> gate, and the application manifest. The application actor and UI are not
-> implemented yet.
+> gate, and the application manifest. The worker actor is implemented with the
+> generation/retry/watchdog/kick/open-timeout/shutdown rules and a mock platform;
+> the app host and UI are not implemented yet.
 >
 > This repository is the Rust implementation. The upstream .NET repository at
 > `../bluetooth-audio-receiver` is the behavioral oracle. Do not modify it from

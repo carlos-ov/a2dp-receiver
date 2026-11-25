@@ -15,6 +15,8 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
   the real integration checks pass on this machine, but the M2 gate requires a
   paired phone to play audio for 30 minutes. See `docs/HARDWARE-TESTS.md`.
 - M3 and later: pending.
+  - APP-01 (worker actor) is done; the rest of M3 (APP-02) and the hardware
+    matrix are pending.
 
 ## Foundations (M0)
 
@@ -228,8 +230,18 @@ hardware or interactive validation; see `docs/HARDWARE-TESTS.md`.
 
 ## Application (M3/M5)
 
-- [ ] **APP-01** Worker actor and command/event protocol. Depends on CORE-03,
-  CORE-04, CORE-05, CORE-06, and WIN-03.
+- [x] **APP-01** Worker actor and command/event protocol. Depends on CORE-03,
+  CORE-04, CORE-05, CORE-06, and WIN-03. Owner: agent. Evidence:
+  `a2dp-app/src/worker.rs` plus the `a2dp-app` library target, 11 worker tests.
+  The worker owns the state machine, device catalog, selected source, generation,
+  retry attempt, connection, watchers, and watchdog deadline on one thread. A
+  `Platform` trait isolates WinRT; `WindowsPlatform` maps the real watchers and
+  connection, and the mock exercises generation/force/duplicate/stale/open-in-
+  flight/closed-during-open/timeout/kick/health/shutdown. The loop uses
+  `crossbeam_channel::select!` with the next retry and health deadline. Shutdown
+  stops the watchers, closes the connection, publishes Disabled, and the handle
+  waits with a timeout. A source watcher failure logs and continues instead of
+  aborting startup; this is recorded in the parity notes.
 - [ ] **APP-02** App host composition and serialized settings mutations.
   Depends on APP-01.
 - [ ] **APP-03** egui shell: status, source, output, preferences. Depends on
