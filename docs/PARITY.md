@@ -12,7 +12,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Settings persistence | Atomic replace, writer shutdown | CORE-02 | done |
 | State machine | Connect, open, connected, disconnected, failed transitions | CORE-03 | done |
 | Tones | State-to-tone mapping | CORE-03 | done |
-| Reconnect | 1, 2, 5, 10, 20, 30 s backoff, 30 s cap | CORE-04 | pending |
+| Reconnect | 1, 2, 5, 10, 20, 30 s backoff, 30 s cap | CORE-04 | done |
 | Health watchdog | 10 s interval, 2 strikes, kick throttle 2 s | CORE-05 | pending |
 | Notifications | One balloon on connect, one on first loss | CORE-06 | pending |
 | Diagnostics | 500 entries, copyable report, redaction | CORE-07 | pending |

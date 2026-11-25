@@ -10,11 +10,13 @@
 #![forbid(unsafe_code)]
 
 pub mod diagnostics;
+pub mod reconnect;
 pub mod settings;
 pub mod state;
 pub mod version;
 
 pub use diagnostics::DiagnosticsSink;
+pub use reconnect::{DEFAULT_DELAYS, ReconnectError, ReconnectPolicy};
 pub use settings::{AppSettings, SettingsError, SettingsStore};
 pub use state::{
     ConnectionSnapshot, ConnectionState, ConnectionStateMachine, ConnectionTone,
