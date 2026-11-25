@@ -1,0 +1,111 @@
+# Task board
+
+This is the working board for the Rust port. Agents claim one task at a time,
+record the owner, and only change a status when there is evidence: a command
+output, a test name, a log excerpt, a screenshot, or a hardware note signed by
+the human.
+
+Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
+
+## Foundations (M0)
+
+- [x] **FND-01** Workspace, pinned toolchain, lint configuration.
+  Owner: agent. Evidence: `cargo fmt`, `cargo clippy`, `cargo test`,
+  `cargo build --release --locked`, and `cargo deny check` pass locally.
+- [x] **FND-02** Rust CI workflow with fmt, clippy, test, build, and cargo-deny.
+  Owner: agent. Evidence: `.github/workflows/rust-ci.yml`; first remote run
+  happens on the first push.
+- [x] **FND-03** LICENSE, NOTICE, and upstream attribution.
+  Owner: agent. Evidence: `LICENSE`, `NOTICE`, README attribution section.
+- [x] **FND-04** Architecture decision records.
+  Owner: agent. Evidence: `docs/adr/0001` through `0008`.
+- [x] **FND-05** README, parity matrix, and hardware test stubs.
+  Owner: agent. Evidence: `README.md`, `docs/PARITY.md`,
+  `docs/HARDWARE-TESTS.md`.
+- [ ] **DOC-03** Complete third-party license inventory after dependencies are
+  added. Depends on FND-02. Owner: unassigned.
+
+## Core domain (M1)
+
+- [ ] **CORE-01** `AppVersion` parser and ordering, 1:1 with
+  `AppVersionTests.cs`. Depends on FND-01.
+- [ ] **CORE-02** Settings model, JSON compatibility, atomic store, and tests.
+  Depends on CORE-01.
+- [ ] **CORE-03** Connection state machine, snapshot, tone map, and tests.
+  Depends on FND-01.
+- [ ] **CORE-04** Reconnect policy and tests. Depends on CORE-03.
+- [ ] **CORE-05** Health policy and tests. Depends on CORE-03.
+- [ ] **CORE-06** Notification policy and tests. Depends on CORE-03.
+- [ ] **CORE-07** Diagnostics ring buffer, report, and file sink. Depends on
+  FND-01.
+- [ ] **CORE-08** i18n loader, locale files, and fallback tests. Depends on
+  FND-01.
+- [ ] **CORE-09** Device record and sorting. Depends on FND-01.
+
+All CORE tasks require `cargo test -p a2dp-core` to pass on Windows and Linux,
+and no Windows dependency in `a2dp-core`.
+
+## Windows platform (M2/M3/M4)
+
+- [ ] **WIN-01** COM/MTA initialization, HRESULT mapping, panic/log boundary.
+- [ ] **WIN-02** A2DP source selector and device watchers.
+- [ ] **WIN-03** Connection lifecycle: create, start, open, close, events.
+- [ ] **WIN-04** Default render endpoint query.
+- [ ] **WIN-05** Startup registry value.
+- [ ] **WIN-06** Theme registry value.
+- [ ] **WIN-07** Single instance and show event.
+- [ ] **WIN-08** Power resume notification.
+- [ ] **WIN-09** Tray icon, menu, tooltip, and balloons.
+- [ ] **WIN-10** Known folders and paths.
+- [ ] **WIN-11** Windows 11 version gate and manifest.
+
+Only one agent may edit `a2dp-windows/` at a time. WIN-03 and WIN-09 require
+hardware or interactive validation; see `docs/HARDWARE-TESTS.md`.
+
+## Application (M3/M5)
+
+- [ ] **APP-01** Worker actor and command/event protocol. Depends on CORE-03,
+  CORE-04, CORE-05, CORE-06, and WIN-03.
+- [ ] **APP-02** App host composition and serialized settings mutations.
+  Depends on APP-01.
+- [ ] **APP-03** egui shell: status, source, output, preferences. Depends on
+  APP-01.
+- [ ] **APP-04** Diagnostics panel and copyable report. Depends on APP-03 and
+  CORE-07.
+- [ ] **APP-05** Tray integration and balloons. Depends on APP-01 and WIN-09.
+- [ ] **APP-06** i18n wiring and theme palette. Depends on APP-03, CORE-08, and
+  WIN-06.
+
+## Release (M6)
+
+- [ ] **REL-01** Build metadata, manifest, and icon. Depends on FND-01.
+- [ ] **REL-02** Release script, SHA256, and static CRT validation. Depends on
+  REL-01.
+- [ ] **REL-03** CI release workflow for manual publishing. Depends on REL-02
+  and FND-02.
+- [ ] **REL-04** Code signing. Deferred: no certificate; document SmartScreen.
+
+There is no update-checker task. The application makes no network requests; see
+ADR-0005.
+
+## Quality and documentation (M7)
+
+- [ ] **QA-01** Parity matrix reviewed against the upstream app and
+  `docs/TEST-MATRIX.md`. Depends on M3.
+- [ ] **QA-02** Hardware test script finalized. Depends on M3.
+- [ ] **QA-03** 8-hour soak, memory, handle, and duplicate-session checks.
+  Depends on M7.
+- [ ] **QA-04** Clean Windows 11 VM without .NET or a VC++ redistributable.
+  Depends on M6.
+- [ ] **DOC-01** README, attribution, and migration notes. Initial attribution
+  is done; finalize before 1.0.
+- [ ] **DOC-02** Architecture index and final ADR review.
+
+## Parallelization rules
+
+- `CORE-*` and `WIN-*` may run in parallel after FND.
+- Only one agent may edit `a2dp-windows/`.
+- `APP-03` may start against a mock `Platform` trait before WIN-03 is complete.
+- Hardware gates are serialized and human-owned. An agent must never mark a
+  `needs-hw` task as done.
+- CI and documentation tasks may run in parallel with everything.

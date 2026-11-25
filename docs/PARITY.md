@@ -1,0 +1,51 @@
+# Parity matrix
+
+Status key: `pending`, `in progress`, `done`, `n/a` (intentionally different).
+
+The upstream .NET implementation is the behavioral oracle. Each Rust task must
+cite the upstream file or test it reproduces. Differences require an ADR.
+
+| Area | Upstream behavior | Rust task | Status |
+| --- | --- | --- | --- |
+| Version parsing | Three numeric parts, prerelease rules, build metadata ignored | CORE-01 | pending |
+| Settings | JSON field names, defaults, invalid JSON fallback | CORE-02 | pending |
+| Settings persistence | Atomic replace, writer shutdown | CORE-02 | pending |
+| State machine | Connect, open, connected, disconnected, failed transitions | CORE-03 | pending |
+| Tones | State-to-tone mapping | CORE-03 | pending |
+| Reconnect | 1, 2, 5, 10, 20, 30 s backoff, 30 s cap | CORE-04 | pending |
+| Health watchdog | 10 s interval, 2 strikes, kick throttle 2 s | CORE-05 | pending |
+| Notifications | One balloon on connect, one on first loss | CORE-06 | pending |
+| Diagnostics | 500 entries, copyable report, redaction | CORE-07 | pending |
+| Log file | 2 MiB rotation, bounded writer | CORE-07 | pending |
+| i18n | English, pt-BR, pt-PT, English fallback | CORE-08 | pending |
+| Source enumeration | Paired A2DP sources via DeviceWatcher | WIN-02 | pending |
+| Connection lifecycle | Start/Open/Close, state events, stale-event guard | WIN-03 | pending |
+| Open timeout | Abandon a stuck `OpenAsync`, never reuse it | WIN-03, APP-01 | pending |
+| Default output | Resolve the default render endpoint name | WIN-04 | pending |
+| Startup | `HKCU\...\Run`, `--background` | WIN-05 | pending |
+| Theme | `AppsUseLightTheme`, default light, live switch | WIN-06 | pending |
+| Single instance | Named mutex plus show event | WIN-07 | pending |
+| Power resume | Reconnect after resume | WIN-08 | pending |
+| Tray | Icon, menu, tooltip, 5 s balloons, 63-char tooltip | WIN-09, APP-05 | pending |
+| Paths | `%LOCALAPPDATA%\A2DPReceiver` | WIN-10 | pending |
+| Window | Status, source, output, preferences, diagnostics | APP-03, APP-04 | pending |
+| Minimum window size | Upstream discrepancy: 560x420 vs 600x480 | APP-03 | pending |
+| Light/dark palette | Upstream tokens, WCAG AA pairs | APP-06 | pending |
+| Logging | Diagnostics plus rotating file | CORE-07 | pending |
+| Update checker | Upstream polls GitHub releases | n/a | removed by ADR-0005 |
+| Telemetry | Upstream has none | n/a | none added |
+
+## Intentional differences
+
+- Windows 11 x64 only.
+- No in-application update checker or network access.
+- egui window instead of WPF; visual parity is not a requirement.
+- New settings path, binary name, mutex, event, and startup value (ADR-0004).
+- No automatic import of upstream settings in v1.
+
+## Known unresolved items
+
+- Upstream `MainWindow.xaml` sets a 560x420 minimum while
+  `docs/TEST-MATRIX.md` says 600x480. Choose one in APP-03 and document it.
+- The upstream icon is a generic phone and speaker. Reuse is allowed under MIT
+  with attribution; a distinct icon is preferred for branding.

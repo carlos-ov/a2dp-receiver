@@ -1,0 +1,23 @@
+//! Pure domain logic for A2DP Receiver.
+//!
+//! This crate must not depend on Windows APIs. It is built and tested on Linux
+//! CI as well as on Windows. All platform interaction belongs in
+//! `a2dp-windows`.
+//!
+//! The modules listed in `AGENTS.md` are added milestone by milestone. This
+//! scaffold only establishes the crate boundary and the lint contract.
+
+#![forbid(unsafe_code)]
+
+/// Version reported by diagnostics and the about panel.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[cfg(test)]
+mod tests {
+    use super::VERSION;
+
+    #[test]
+    fn version_is_not_empty() {
+        assert!(!VERSION.is_empty());
+    }
+}

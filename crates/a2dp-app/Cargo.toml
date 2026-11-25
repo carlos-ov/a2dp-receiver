@@ -1,0 +1,20 @@
+[package]
+name = "a2dp-app"
+description = "A2DP Receiver application: composition root, UI, and tray."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "a2dp-receiver"
+path = "src/main.rs"
+
+[dependencies]
+a2dp-core = { workspace = true }
+a2dp-windows = { workspace = true }

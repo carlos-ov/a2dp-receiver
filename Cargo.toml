@@ -1,0 +1,39 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/a2dp-core",
+    "crates/a2dp-windows",
+    "crates/a2dp-app",
+]
+default-members = [
+    "crates/a2dp-core",
+    "crates/a2dp-windows",
+    "crates/a2dp-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+authors = ["A2DP Receiver contributors"]
+publish = false
+
+[workspace.dependencies]
+a2dp-core = { version = "0.1.0", path = "crates/a2dp-core" }
+a2dp-windows = { version = "0.1.0", path = "crates/a2dp-windows" }
+
+[workspace.lints.rust]
+rust_2018_idioms = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "unwind"

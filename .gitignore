@@ -1,0 +1,23 @@
+# Build output
+/target/
+**/*.rs.bk
+
+# Windows build artifacts
+*.exe
+*.pdb
+*.ilk
+*.lib
+*.exp
+*.obj
+
+# Release staging
+/dist/
+*.zip
+SHA256SUMS.txt
+
+# Editor and OS noise
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

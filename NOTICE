@@ -1,0 +1,45 @@
+A2DP Receiver
+=============
+
+A2DP Receiver is a Rust reimplementation and derivative work of
+Bluetooth Audio Receiver:
+
+  https://github.com/vicromao/bluetooth-audio-receiver
+  Copyright (c) 2026 Victor Romão
+  Licensed under the MIT License (see LICENSE).
+
+The upstream .NET implementation is the behavioral reference for this project.
+The Rust implementation is Copyright (c) 2026 A2DP Receiver contributors and is
+distributed under the MIT License.
+
+This project is not affiliated with or endorsed by the original author.
+
+Changes from the upstream project
+---------------------------------
+
+- Reimplemented the application in Rust.
+- Targets Windows 11 x64 only.
+- Uses a single worker thread that owns all WinRT state, with command and event
+  channels instead of shared locks around COM objects.
+- Replaces WPF and WinForms with egui and a direct Shell_NotifyIconW tray.
+- Removes the in-application update checker; releases are published manually.
+- Uses a distinct product name, binary name, settings directory, mutex, event,
+  and startup registry value to coexist with the upstream application.
+
+Trademarks
+----------
+
+Bluetooth is a trademark of Bluetooth SIG, Inc. This project uses the word
+descriptively and does not use the Bluetooth logo. It is not affiliated with or
+endorsed by Bluetooth SIG.
+
+Third-party components
+----------------------
+
+Rust dependencies are permissively licensed (MIT, Apache-2.0, BSD, ISC, Zlib,
+or Unicode). The dependency set and licenses are checked with cargo-deny in CI.
+Windows APIs are called through the `windows` crate and are not redistributed.
+
+The original application icon is a generic phone and speaker illustration and
+does not contain the Bluetooth SIG logo. See LICENSE for the MIT terms that
+apply to copied assets and strings.
