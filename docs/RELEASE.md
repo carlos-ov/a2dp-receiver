@@ -51,18 +51,24 @@ checks; the shell script warns when `dumpbin` is not on `PATH`.
 
 ## Dry-run evidence
 
-The local dry run at commit `85c460d38d2c` produced:
+The local dry run at commit `baf490caa4ea` produced:
 
 - `dist/a2dp-receiver-0.1.0-windows-x64/a2dp-receiver.exe`
 - `dist/a2dp-receiver-0.1.0-windows-x64.zip`
 - `a2dp-receiver.exe` SHA256:
-  `888f5d7bdf1d1a02bf4b7b1a62c7a0a3497e66293ea470b99af070ebb69e3d0f`
+  `b2c54e8e275fea2c99ac534964bcfb573470d4c4f24dc5072dfa848a105da002`
 - ZIP SHA256:
-  `4b46d2f403136c7c77abe5c4318fd1a3ec2f9275418ef846761fbcb493302691`
+  `0751ede7053e04650ee31807f517160f02dbf1d576775abe30deef77f19a127e`
 - `FileDescription`/`ProductName`: `A2DP Receiver`
 - `FileVersion`/`ProductVersion`: `0.1.0`
-- `Comments`: `commit 85c460d38d2c`
+- `Comments`: `commit baf490caa4ea`
 - Static CRT: no VC runtime DLL imports.
+
+A real-device smoke run of that artifact connected to a paired iPhone:
+`A2DP opened for ...; OpenAsync=Success.` followed by
+`Windows changed the A2DP state to Opened.`, and the session remained open for
+the 20-second observation window. The full 30-minute M2 audio gate and the M3
+matrix are still human-owned.
 
 Hashes change with any source or metadata change; always verify the hashes from
 the current `dist/SHA256SUMS.txt`, not these historical values.

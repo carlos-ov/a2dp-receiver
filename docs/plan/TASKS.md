@@ -339,14 +339,15 @@ hardware or interactive validation; see `docs/HARDWARE-TESTS.md`.
   shell script is the Git Bash companion and warns when `dumpbin` is unavailable.
 - [x] **REL-03** Local release dry run and distribution notes. Depends on
   REL-02. Owner: agent. Evidence: `docs/RELEASE.md` and the clean-worktree dry
-  run at commit `85c460d38d2c`. The script produced a static exe and ZIP with
-  SHA256 `888f5d7bdf1d1a02bf4b7b1a62c7a0a3497e66293ea470b99af070ebb69e3d0f`
-  and `4b46d2f403136c7c77abe5c4318fd1a3ec2f9275418ef846761fbcb493302691`;
+  run at commit `baf490caa4ea`. The script produced a static exe and ZIP with
+  SHA256 `b2c54e8e275fea2c99ac534964bcfb573470d4c4f24dc5072dfa848a105da002`
+  and `0751ede7053e04650ee31807f517160f02dbf1d576775abe30deef77f19a127e`;
   the version resource reported `A2DP Receiver`, `0.1.0`, and
-  `commit 85c460d38d2c`; the distribution executable launched and logged the
-  same commit. The notes cover prerequisites, build, verification, SmartScreen,
-  install/upgrade, uninstall, licensing, and the release checklist. Nothing was
-  uploaded.
+  `commit baf490caa4ea`; the distribution executable launched and logged the
+  same commit. A real-device run connected to the paired iPhone and stayed open
+  for the 20 s observation window. The notes cover prerequisites, build,
+  verification, SmartScreen, install/upgrade, uninstall, licensing, and the
+  release checklist. Nothing was uploaded.
 - [x] **REL-04** Code signing. Deferred by decision: no certificate is
   available. SmartScreen and the SHA256 verification step are documented in
   `docs/RELEASE.md`; the shipped binary is unsigned.
