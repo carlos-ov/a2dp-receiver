@@ -8,14 +8,14 @@ This is a Rust reimplementation of
 [Bluetooth Audio Receiver](https://github.com/vicromao/bluetooth-audio-receiver).
 The upstream .NET project is the behavioral reference, not a runtime dependency.
 
-> **Status: release engineering in progress; hardware and hardening pending.**
-> The application is feature-complete: core domain, Windows platform layer,
-> worker actor, app host, egui window, tray, diagnostics copy, locale selection,
-> and theme palette are implemented. Build metadata, the manifest, the version
-> resource, the static-CRT release scripts, SHA256, and the ZIP are done. The M2
-> audio smoke test, M3/M4/M5 manual checks, the clean-checkout release dry run,
-> and the M7 hardening remain. Do not call this a release until those gates are
-> signed off.
+> **Status: release engineering locally complete; hardware and hardening
+> pending.** The application is feature-complete: core domain, Windows platform
+> layer, worker actor, app host, egui window, tray, diagnostics copy, locale
+> selection, and theme palette are implemented. Build metadata, the manifest, the
+> version resource, the static-CRT release scripts, SHA256, the ZIP, and the
+> clean-worktree dry run are done. The M2 audio smoke test, the M3/M4/M5 manual
+> checks, and the M7 hardening remain. Do not call this a release until those
+> gates are signed off.
 
 ## Scope
 
@@ -28,7 +28,7 @@ The upstream .NET project is the behavioral reference, not a runtime dependency.
   this repository does not publish artifacts.
 - Unsigned binaries. Windows SmartScreen may warn on first launch.
 
-## Planned features
+## Features
 
 - System tray utility; closing the window hides it.
 - Single instance; a second launch raises the running window.
@@ -37,9 +37,10 @@ The upstream .NET project is the behavioral reference, not a runtime dependency.
 - Reconnect backoff of 1, 2, 5, 10, 20, and 30 seconds.
 - Health watchdog and recovery from silent sessions.
 - Tray notifications on connect and on the first loss of a connection.
-- Diagnostics ring buffer, copyable report, and rotating log file.
-- Light and dark themes following Windows.
+- Diagnostics ring buffer, copyable redacted report, and rotating log file.
+- Light and dark themes following Windows, including live switches.
 - English, pt-BR, and pt-PT UI, with English fallback.
+- No installer, no update checker, and no network access.
 
 ## Building
 
@@ -49,12 +50,24 @@ Requirements:
 - Rust 1.100.0 (pinned by `rust-toolchain.toml`).
 - Visual Studio Build Tools with the MSVC toolchain and a Windows SDK.
 
+For local development:
+
 ```powershell
 cargo build --release --locked
 ```
 
-The binary is written to `target\release\a2dp-receiver.exe`. The release build
-is currently a scaffold and does nothing useful.
+The binary is written to `target\release\a2dp-receiver.exe`.
+
+For a local release artifact with a static CRT, version metadata, SHA256, and a
+ZIP:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-release.ps1
+```
+
+Artifacts are staged under `dist/`. See [docs/RELEASE.md](docs/RELEASE.md) for
+verification, SmartScreen, install/upgrade, uninstall, and distribution notes.
+Nothing is uploaded or published.
 
 ## Repository layout
 
@@ -75,6 +88,8 @@ docs/
 - [docs/adr](docs/adr): architecture decisions.
 - [docs/PARITY.md](docs/PARITY.md): parity checklist against the upstream app.
 - [docs/HARDWARE-TESTS.md](docs/HARDWARE-TESTS.md): human-owned hardware tests.
+- [docs/RELEASE.md](docs/RELEASE.md): local release, verification, SmartScreen,
+  install/upgrade, and distribution notes.
 
 ## License and attribution
 

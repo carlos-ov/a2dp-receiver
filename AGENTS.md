@@ -542,8 +542,8 @@ exact retry timings.
 - Releases are manual and local: build, verify the SHA256 file, and write notes.
   There is no in-app updater, no release API client, and nothing is uploaded or
   published.
-- Signing: no certificate. Ship unsigned, document the SmartScreen warning, and
-  keep the SHA256 file for verification.
+- Signing: no certificate. Ship unsigned, document the SmartScreen warning in
+  `docs/RELEASE.md`, and keep the SHA256 file for verification.
 
 ---
 

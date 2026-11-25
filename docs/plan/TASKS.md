@@ -20,9 +20,9 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
   complete; registry/startup/power/log checks remain.
 - M5 UI, tray, i18n: **code done; visual checks pending**. APP-03..APP-06 are
   complete; visual, RDP/no-GPU, and tray-click checks remain.
-- M6 Release engineering: **in progress**. REL-01 and REL-02 are done; REL-03
-  (clean-checkout dry run and distribution notes) remains, and REL-04 is
-  deferred pending a certificate.
+- M6 Release engineering: **local artifacts and dry run done; human check
+  pending**. REL-01..REL-04 are handled; REL-04 is deferred with SmartScreen
+  documented in `docs/RELEASE.md`.
 - M7 Hardening: pending.
 
 ## Foundations (M0)
@@ -327,9 +327,19 @@ hardware or interactive validation; see `docs/HARDWARE-TESTS.md`.
   and the SHA256 for `a2dp-receiver.exe` was
   `54c611f06d7dc9666aa1ca10f061b7f876a021bd55cf0d434e9c7d78df07f098`. The
   shell script is the Git Bash companion and warns when `dumpbin` is unavailable.
-- [ ] **REL-03** Local release dry run and distribution notes. Depends on
-  REL-02.
-- [ ] **REL-04** Code signing. Deferred: no certificate; document SmartScreen.
+- [x] **REL-03** Local release dry run and distribution notes. Depends on
+  REL-02. Owner: agent. Evidence: `docs/RELEASE.md` and the clean-worktree dry
+  run at commit `3c85eb2d4377`. The script produced a static exe and ZIP with
+  SHA256 `5c8e64d76b9d59e2459e083c8300036ce3459e37c764591ad3a923f2839840b7`
+  and `72b395e6a6303a6770f3a7942205c1b87b40c355ff2f5fd07c1afe0fd615f218`;
+  the version resource reported `A2DP Receiver`, `0.1.0`, and
+  `commit 3c85eb2d4377`; the distribution executable launched and logged the
+  same commit. The notes cover prerequisites, build, verification, SmartScreen,
+  install/upgrade, uninstall, licensing, and the release checklist. Nothing was
+  uploaded.
+- [x] **REL-04** Code signing. Deferred by decision: no certificate is
+  available. SmartScreen and the SHA256 verification step are documented in
+  `docs/RELEASE.md`; the shipped binary is unsigned.
 
 There is no update-checker task. The application makes no network requests; see
 ADR-0005.
