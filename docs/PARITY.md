@@ -27,7 +27,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Default output | Resolve the default render endpoint name | WIN-04 | done |
 | Startup | `HKCU\...\Run`, `--background` | WIN-05 | done |
 | Theme | `AppsUseLightTheme`, default light, live switch | WIN-06 | done |
-| Single instance | Named mutex plus show event | WIN-07 | pending |
+| Single instance | Named mutex plus show event | WIN-07 | done |
 | Power resume | Reconnect after resume | WIN-08 | pending |
 | Tray | Icon, menu, tooltip, 5 s balloons, 63-char tooltip | WIN-09, APP-05 | pending |
 | Paths | `%LOCALAPPDATA%\A2DPReceiver` | WIN-10 | pending |

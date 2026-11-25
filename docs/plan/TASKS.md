@@ -162,7 +162,16 @@ workflow can also test it on Linux.
   after arming the notification, deduplicates unchanged readings, and stops on
   drop. The integration test read and watched the real preference (dark on this
   machine). The palette and apply path belong to APP-06.
-- [ ] **WIN-07** Single instance and show event.
+- [x] **WIN-07** Single instance and show event. Owner: agent. Evidence:
+  `a2dp-windows/src/single_instance.rs`, 2 tests including a real second-instance
+  signal. `SingleInstance::acquire` creates `Local\A2DPReceiver` and
+  `Local\A2DPReceiver.Show`, acquires the mutex with a zero timeout, treats
+  `WAIT_ABANDONED` as acquired, and on contention calls
+  `AllowSetForegroundWindow(ASFW_ANY)`, signals the event, and reports
+  `AlreadyRunning`. A failure to create the objects is `Degraded` so the app
+  can log and continue, matching the upstream fail-open behavior. The guard is
+  thread-affine and releases the mutex on drop. `watch_show` waits on the
+  auto-reset event in a dedicated thread and stops on drop.
 - [ ] **WIN-08** Power resume notification.
 - [ ] **WIN-09** Tray icon, menu, tooltip, and balloons.
 - [ ] **WIN-10** Known folders and paths.
