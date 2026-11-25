@@ -133,7 +133,15 @@ workflow can also test it on Linux.
   removes the timeout/close race. The unknown-device integration test passes on
   this machine. The real open/close test is ignored until a paired phone is
   available, so M2 audio playback still requires the human hardware pass.
-- [ ] **WIN-04** Default render endpoint query.
+- [x] **WIN-04** Default render endpoint query. Owner: agent. Evidence:
+  `a2dp-windows/src/audio_endpoint.rs`, 4 unit tests plus a
+  `windows-integration` test. `default_render_endpoint` queries
+  `MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole::Default)`, resolves the
+  name through `DeviceInformation.CreateFromIdAsync`, and returns the caller's
+  localized fallback for a blank ID, a blank name, or a query failure. The error
+  is carried in the result so the app can log both upstream messages without the
+  platform layer depending on the locale. The integration test resolved
+  `Headphones (HyperX Cloud III Wireless)` on this machine.
 - [ ] **WIN-05** Startup registry value.
 - [ ] **WIN-06** Theme registry value.
 - [ ] **WIN-07** Single instance and show event.

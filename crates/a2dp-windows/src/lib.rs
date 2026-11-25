@@ -13,6 +13,8 @@
 #[cfg(windows)]
 pub mod a2dp;
 #[cfg(windows)]
+pub mod audio_endpoint;
+#[cfg(windows)]
 pub mod com;
 pub mod panic;
 #[cfg(windows)]
@@ -23,6 +25,8 @@ pub use a2dp::{
     ConnectionError, ConnectionEvent, DEFAULT_OPEN_TIMEOUT, OpenOutcome, OpenStatus,
     PlaybackConnection, PlaybackState, create_for,
 };
+#[cfg(windows)]
+pub use audio_endpoint::{RenderEndpoint, default_render_endpoint, try_default_render_name};
 #[cfg(windows)]
 pub use com::{ComApartment, ComError, Hresult};
 pub use panic::{PanicReport, catch_panic, install_panic_hook};
