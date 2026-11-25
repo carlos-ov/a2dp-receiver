@@ -10,8 +10,8 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Version parsing | Three numeric parts, prerelease rules, build metadata ignored | CORE-01 | done |
 | Settings | JSON field names, defaults, invalid JSON fallback | CORE-02 | done |
 | Settings persistence | Atomic replace, writer shutdown | CORE-02 | done |
-| State machine | Connect, open, connected, disconnected, failed transitions | CORE-03 | pending |
-| Tones | State-to-tone mapping | CORE-03 | pending |
+| State machine | Connect, open, connected, disconnected, failed transitions | CORE-03 | done |
+| Tones | State-to-tone mapping | CORE-03 | done |
 | Reconnect | 1, 2, 5, 10, 20, 30 s backoff, 30 s cap | CORE-04 | pending |
 | Health watchdog | 10 s interval, 2 strikes, kick throttle 2 s | CORE-05 | pending |
 | Notifications | One balloon on connect, one on first loss | CORE-06 | pending |
@@ -42,6 +42,10 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 - egui window instead of WPF; visual parity is not a requirement.
 - New settings path, binary name, mutex, event, and startup value (ADR-0004).
 - No automatic import of upstream settings in v1.
+- State snapshots are returned and published through channels instead of a
+  `Changed` event fired while holding a lock.
+- The selected locale is injected through `StateMessages`; there is no global
+  `CurrentUICulture` mutation.
 
 ## Known unresolved items
 

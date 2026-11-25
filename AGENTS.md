@@ -2,8 +2,9 @@
 
 > **Status:** M0 (foundations) complete on 2026-11-25. M1 (core domain) is in
 > progress. The workspace, CI, licensing, ADRs, parity matrix, and hardware-test
-> contract exist. The version parser, settings model, and atomic settings store
-> are ported; the rest of the application behavior is not implemented yet.
+> contract exist. The version parser, settings store, connection state machine,
+> and tone map are ported; the rest of the application behavior is not
+> implemented yet.
 >
 > This repository is the Rust implementation. The upstream .NET repository at
 > `../bluetooth-audio-receiver` is the behavioral oracle. Do not modify it from

@@ -44,8 +44,11 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
   `SettingsStore.cs` matched 32 JSON and I/O cases, including unknown fields,
   `null`, duplicate properties, UTF-8 BOM, arrays, invalid JSON, missing files,
   and directories.
-- [ ] **CORE-03** Connection state machine, snapshot, tone map, and tests.
-  Depends on FND-01.
+- [x] **CORE-03** Connection state machine, snapshot, tone map, and tests.
+  Depends on FND-01. Owner: agent. Evidence: `a2dp-core/src/state.rs`,
+  14 passing state tests. A differential harness matched the upstream .NET
+  snapshots in en-US, pt-BR, and pt-PT (including 2.5 s rounding) and all six
+  tone mappings.
 - [ ] **CORE-04** Reconnect policy and tests. Depends on CORE-03.
 - [ ] **CORE-05** Health policy and tests. Depends on CORE-03.
 - [ ] **CORE-06** Notification policy and tests. Depends on CORE-03.

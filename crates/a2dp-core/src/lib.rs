@@ -11,10 +11,15 @@
 
 pub mod diagnostics;
 pub mod settings;
+pub mod state;
 pub mod version;
 
 pub use diagnostics::DiagnosticsSink;
 pub use settings::{AppSettings, SettingsError, SettingsStore};
+pub use state::{
+    ConnectionSnapshot, ConnectionState, ConnectionStateMachine, ConnectionTone,
+    EnglishStateMessages, StateMessages,
+};
 pub use version::{AppVersion, VersionError};
 
 /// Version reported by diagnostics and the about panel.
