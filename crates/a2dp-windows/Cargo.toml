@@ -11,12 +11,23 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Enables tests that need a real Bluetooth radio and an interactive session.
+windows-integration = []
+
 [dependencies]
 a2dp-core.workspace = true
+crossbeam-channel.workspace = true
 thiserror = "2.0"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
+    "Devices_Bluetooth",
+    "Devices_Enumeration",
+    "Foundation",
+    "Foundation_Collections",
+    "Media_Audio",
     "Win32_Foundation",
     "Win32_System_WinRT",
 ] }
+windows-collections = "0.3"

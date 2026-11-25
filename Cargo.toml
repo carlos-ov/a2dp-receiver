@@ -22,6 +22,7 @@ publish = false
 [workspace.dependencies]
 a2dp-core = { version = "0.1.0", path = "crates/a2dp-core" }
 a2dp-windows = { version = "0.1.0", path = "crates/a2dp-windows" }
+crossbeam-channel = "0.5"
 
 [workspace.lints.rust]
 rust_2018_idioms = "deny"

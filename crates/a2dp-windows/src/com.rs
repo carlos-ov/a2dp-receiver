@@ -64,6 +64,8 @@ impl fmt::Display for Hresult {
     }
 }
 
+impl std::error::Error for Hresult {}
+
 /// A failure while initializing a COM apartment.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ComError {

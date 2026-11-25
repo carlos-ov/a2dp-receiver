@@ -109,7 +109,19 @@ workflow can also test it on Linux.
   writes the message, source location, and thread name to the diagnostics sink
   before delegating to the previous hook, and a test verifies the complete
   path. `catch_panic` converts worker/UI unwinds into a `PanicReport`.
-- [ ] **WIN-02** A2DP source selector and device watchers.
+- [x] **WIN-02** A2DP source selector and device watchers. Owner: agent.
+  Evidence: `a2dp-windows/src/watcher.rs`, 4 unit tests plus a real
+  `windows-integration` test. `SourceWatcher` filters on
+  `AudioPlaybackConnection.GetDeviceSelector()` and reports added sources,
+  removals, and enumeration completion. `EndpointWatcher` filters on
+  `BluetoothDevice.GetDeviceSelectorFromPairingState(true)` with
+  `System.Devices.Aep.IsConnected` and `AssociationEndpoint`, and reports
+  connected endpoints for the actor's kick path. Events travel over crossbeam
+  channels, callback property errors become `Failed` events instead of crashing
+  the Windows event thread, the upstream "Unnamed device" fallback is preserved,
+  and teardown detaches handlers before stopping. The ignored integration test
+  started both watchers, received `EnumerationCompleted`, and observed no
+  callback failure on this machine.
 - [ ] **WIN-03** Connection lifecycle: create, start, open, close, events.
 - [ ] **WIN-04** Default render endpoint query.
 - [ ] **WIN-05** Startup registry value.

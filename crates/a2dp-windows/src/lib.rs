@@ -13,10 +13,17 @@
 #[cfg(windows)]
 pub mod com;
 pub mod panic;
+#[cfg(windows)]
+pub mod watcher;
 
 #[cfg(windows)]
 pub use com::{ComApartment, ComError, Hresult};
 pub use panic::{PanicReport, catch_panic, install_panic_hook};
+#[cfg(windows)]
+pub use watcher::{
+    EndpointEvent, EndpointWatcher, IS_CONNECTED_PROPERTY, SourceEvent, SourceWatcher,
+    UNNAMED_DEVICE, WatcherError, WatcherKind, display_name,
+};
 
 /// Whether the crate was compiled for Windows.
 #[must_use]
