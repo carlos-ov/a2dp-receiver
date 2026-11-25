@@ -51,17 +51,17 @@ checks; the shell script warns when `dumpbin` is not on `PATH`.
 
 ## Dry-run evidence
 
-The local dry run at commit `3c85eb2d4377` produced:
+The local dry run at commit `85c460d38d2c` produced:
 
 - `dist/a2dp-receiver-0.1.0-windows-x64/a2dp-receiver.exe`
 - `dist/a2dp-receiver-0.1.0-windows-x64.zip`
 - `a2dp-receiver.exe` SHA256:
-  `5c8e64d76b9d59e2459e083c8300036ce3459e37c764591ad3a923f2839840b7`
+  `888f5d7bdf1d1a02bf4b7b1a62c7a0a3497e66293ea470b99af070ebb69e3d0f`
 - ZIP SHA256:
-  `72b395e6a6303a6770f3a7942205c1b87b40c355ff2f5fd07c1afe0fd615f218`
+  `4b46d2f403136c7c77abe5c4318fd1a3ec2f9275418ef846761fbcb493302691`
 - `FileDescription`/`ProductName`: `A2DP Receiver`
 - `FileVersion`/`ProductVersion`: `0.1.0`
-- `Comments`: `commit 3c85eb2d4377`
+- `Comments`: `commit 85c460d38d2c`
 - Static CRT: no VC runtime DLL imports.
 
 Hashes change with any source or metadata change; always verify the hashes from

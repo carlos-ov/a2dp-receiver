@@ -334,11 +334,11 @@ hardware or interactive validation; see `docs/HARDWARE-TESTS.md`.
   shell script is the Git Bash companion and warns when `dumpbin` is unavailable.
 - [x] **REL-03** Local release dry run and distribution notes. Depends on
   REL-02. Owner: agent. Evidence: `docs/RELEASE.md` and the clean-worktree dry
-  run at commit `3c85eb2d4377`. The script produced a static exe and ZIP with
-  SHA256 `5c8e64d76b9d59e2459e083c8300036ce3459e37c764591ad3a923f2839840b7`
-  and `72b395e6a6303a6770f3a7942205c1b87b40c355ff2f5fd07c1afe0fd615f218`;
+  run at commit `85c460d38d2c`. The script produced a static exe and ZIP with
+  SHA256 `888f5d7bdf1d1a02bf4b7b1a62c7a0a3497e66293ea470b99af070ebb69e3d0f`
+  and `4b46d2f403136c7c77abe5c4318fd1a3ec2f9275418ef846761fbcb493302691`;
   the version resource reported `A2DP Receiver`, `0.1.0`, and
-  `commit 3c85eb2d4377`; the distribution executable launched and logged the
+  `commit 85c460d38d2c`; the distribution executable launched and logged the
   same commit. The notes cover prerequisites, build, verification, SmartScreen,
   install/upgrade, uninstall, licensing, and the release checklist. Nothing was
   uploaded.
