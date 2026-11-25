@@ -17,6 +17,8 @@ pub mod audio_endpoint;
 #[cfg(windows)]
 pub mod com;
 #[cfg(windows)]
+pub mod os_version;
+#[cfg(windows)]
 pub mod panic;
 #[cfg(windows)]
 pub mod paths;
@@ -42,6 +44,10 @@ pub use a2dp::{
 pub use audio_endpoint::{RenderEndpoint, default_render_endpoint, try_default_render_name};
 #[cfg(windows)]
 pub use com::{ComApartment, ComError, Hresult};
+#[cfg(windows)]
+pub use os_version::{
+    MINIMUM_BUILD, VersionError, WindowsVersion, is_supported_windows, windows_version,
+};
 pub use panic::{PanicReport, catch_panic, install_panic_hook};
 #[cfg(windows)]
 pub use paths::{

@@ -203,7 +203,16 @@ workflow can also test it on Linux.
   the log directory. A missing or empty known-folder path is a typed error. The
   integration test resolved `C:\Users\pc\AppData\Local\A2DPReceiver` on this
   machine.
-- [ ] **WIN-11** Windows 11 version gate and manifest.
+- [x] **WIN-11** Windows 11 version gate and manifest. Owner: agent. Evidence:
+  `a2dp-windows/src/os_version.rs`, 5 unit tests, plus
+  `a2dp-app/assets/app.manifest` and `a2dp-app/build.rs`. `RtlGetVersion`
+  reports the real build; `WindowsVersion::is_supported` accepts major > 10 or
+  build >= 22_000, and a query failure is unsupported. The manifest declares
+  the Windows 10/11 supportedOS GUID, `asInvoker`, long-path awareness, and
+  PerMonitorV2 DPI; `build.rs` embeds it with `rustc-link-arg-bins`. Two app
+  tests check the manifest content. The release binary contains the manifest
+  strings, and this machine reports `10.0.26300`. The startup error path is
+  wired by APP-02.
 
 Only one agent may edit `a2dp-windows/` at a time. WIN-03 and WIN-09 require
 hardware or interactive validation; see `docs/HARDWARE-TESTS.md`.
