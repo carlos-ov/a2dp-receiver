@@ -643,6 +643,10 @@ Assumptions to confirm if they become a problem:
 - `eframe`/`egui`: https://docs.rs/eframe / https://docs.rs/egui
 - `cargo-deny`: https://embarkstudios.github.io/cargo-deny/
 - Hardware contract: `docs/HARDWARE-TESTS.md`
+- Architecture index: `docs/ARCHITECTURE.md`
+- Local release notes: `docs/RELEASE.md`
+- Migration/coexistence: `docs/MIGRATION.md`
+- Third-party inventory: `docs/THIRD-PARTY.md`
 
 ---
 

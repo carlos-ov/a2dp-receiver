@@ -36,7 +36,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Close to tray | Window close hides; tray/second launch raises | APP-05 | done |
 | Paths | `%LOCALAPPDATA%\A2DPReceiver` | WIN-10 | done |
 | Minimum OS | Windows 11 build 22000 runtime gate plus manifest | WIN-11 | done |
-| Window | Status, source, connect/reconnect, output, preferences | APP-03 | done |
+| Window | Status, source, connect/reconnect, output, preferences, version | APP-03 | done |
 | Diagnostics panel | Ring report, expander, copyable redacted report | APP-04 | done |
 | Minimum window size | Upstream discrepancy: 560x420 vs 600x480 | APP-03 | done |
 | Light/dark palette | Upstream tokens, WCAG AA pairs | APP-06 | done |

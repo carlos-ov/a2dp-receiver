@@ -23,7 +23,9 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
 - M6 Release engineering: **local artifacts and dry run done; human check
   pending**. REL-01..REL-04 are handled; REL-04 is deferred with SmartScreen
   documented in `docs/RELEASE.md`.
-- M7 Hardening: pending.
+- M7 Hardening: **docs/parity/test script done; hardware and VM pending**.
+  QA-01, QA-02, DOC-01, DOC-02, and DOC-03 are complete. QA-03 (8 h soak) and
+  QA-04 (clean Windows 11 VM) remain human-owned.
 
 ## Foundations (M0)
 
@@ -45,8 +47,11 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
   contract. Owner: agent. Evidence: docs corrected (no PRs, no publishing,
   applicable Core test counts), `scripts/check.ps1` added, the upstream
   repository is clean, and this repository has no remotes.
-- [ ] **DOC-03** Complete third-party license inventory after dependencies are
-  added. Depends on FND-02. Owner: unassigned.
+- [x] **DOC-03** Complete third-party license inventory after dependencies are
+  added. Depends on FND-02. Owner: agent. Evidence: `docs/THIRD-PARTY.md`,
+  generated from the locked 320-package graph, with the direct-dependency
+  table, font/clipboard obligations, and the full package/version/license table.
+  `cargo deny check licenses` remains the authoritative gate. Owner: unassigned.
 
 ## Core domain (M1)
 
@@ -346,16 +351,30 @@ ADR-0005.
 
 ## Quality and documentation (M7)
 
-- [ ] **QA-01** Parity matrix reviewed against the upstream app and
-  `docs/TEST-MATRIX.md`. Depends on M3.
-- [ ] **QA-02** Hardware test script finalized. Depends on M3.
+- [x] **QA-01** Parity matrix reviewed against the upstream app and
+  `docs/TEST-MATRIX.md`. Depends on M3. Owner: agent. Evidence: the review added
+  the window version label/title, the disabled Connect tooltip, and the
+  Reconnect-enabled rule to APP-03 parity; the update-checker cases are removed
+  by ADR-0005, the Windows 10 case is replaced by the Windows 11 gate, and the
+  remaining visual/hardware items are in `docs/HARDWARE-TESTS.md`. The matrix
+  now covers every upstream behavior that still applies.
+- [x] **QA-02** Hardware test script finalized. Depends on M3. Owner: agent.
+  Evidence: `docs/HARDWARE-TESTS.md` covers the A2DP gate, recovery/range,
+  silent-session recovery, single instance, tray, interface, source/output/
+  language, distribution, and the M2/M3/M4/M5/M7 checklists. Execution remains
+  human-owned; no hardware item is marked passed.
 - [ ] **QA-03** 8-hour soak, memory, handle, and duplicate-session checks.
   Depends on M7.
 - [ ] **QA-04** Clean Windows 11 VM without .NET or a VC++ redistributable.
   Depends on M6.
-- [ ] **DOC-01** README, attribution, and migration notes. Initial attribution
-  is done; finalize before 1.0.
-- [ ] **DOC-02** Architecture index and final ADR review.
+- [x] **DOC-01** README, attribution, and migration notes. Owner: agent.
+  Evidence: `README.md`, `docs/MIGRATION.md`, `NOTICE`, and `LICENSE`. The
+  migration notes cover coexistence, settings/startup re-entry, the removed
+  update checker, the system icon, Windows 11-only, and rollback.
+- [x] **DOC-02** Architecture index and final ADR review. Owner: agent.
+  Evidence: `docs/ARCHITECTURE.md` with the crate dependency direction, thread
+  ownership, channels, error model, identity, UI/tray, release, and the
+  ADR-0001..0009 index; ADR links were checked against the files on disk.
 
 ## Parallelization rules
 

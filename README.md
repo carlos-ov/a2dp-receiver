@@ -88,6 +88,11 @@ docs/
 - [docs/adr](docs/adr): architecture decisions.
 - [docs/PARITY.md](docs/PARITY.md): parity checklist against the upstream app.
 - [docs/HARDWARE-TESTS.md](docs/HARDWARE-TESTS.md): human-owned hardware tests.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): crate, thread, event, and ADR
+  index.
+- [docs/MIGRATION.md](docs/MIGRATION.md): coexistence and migration from the
+  upstream application.
+- [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md): dependency license inventory.
 - [docs/RELEASE.md](docs/RELEASE.md): local release, verification, SmartScreen,
   install/upgrade, and distribution notes.
 
