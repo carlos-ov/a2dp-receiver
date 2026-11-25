@@ -28,7 +28,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Startup | `HKCU\...\Run`, `--background` | WIN-05 | done |
 | Theme | `AppsUseLightTheme`, default light, live switch | WIN-06 | done |
 | Single instance | Named mutex plus show event | WIN-07 | done |
-| Power resume | Reconnect after resume | WIN-08 | pending |
+| Power resume | Reconnect after resume | WIN-08 | done |
 | Tray | Icon, menu, tooltip, 5 s balloons, 63-char tooltip | WIN-09, APP-05 | pending |
 | Paths | `%LOCALAPPDATA%\A2DPReceiver` | WIN-10 | pending |
 | Window | Status, source, output, preferences, diagnostics | APP-03, APP-04 | pending |
@@ -64,6 +64,8 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 - Theme changes use `RegNotifyChangeKeyValue` instead of
   `SystemEvents.UserPreferenceChanged`. There is no message window dependency,
   and the watcher thread is joined when it is dropped.
+- Resume notifications use `PowerRegisterSuspendResumeNotification` with a
+  callback instead of `SystemEvents.PowerModeChanged`.
 
 ## Known unresolved items
 

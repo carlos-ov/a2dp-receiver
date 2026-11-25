@@ -172,7 +172,16 @@ workflow can also test it on Linux.
   can log and continue, matching the upstream fail-open behavior. The guard is
   thread-affine and releases the mutex on drop. `watch_show` waits on the
   auto-reset event in a dedicated thread and stops on drop.
-- [ ] **WIN-08** Power resume notification.
+- [x] **WIN-08** Power resume notification. Owner: agent. Evidence:
+  `a2dp-windows/src/power.rs`, 2 unit tests plus a `windows-integration` test.
+  `watch_power_resume` registers
+  `PowerRegisterSuspendResumeNotification(DEVICE_NOTIFY_CALLBACK)` with a
+  heap-stable callback context that sends `()` for
+  `PBT_APMRESUMEAUTOMATIC`, `PBT_APMRESUMESUSPEND`, `PBT_APMRESUMECRITICAL`, and
+  `PBT_APMRESUMESTANDBY`. Suspend and unrelated power events are ignored.
+  Dropping the guard unregisters before freeing the context. The integration
+  test registered and unregistered the notification on this machine; no message
+  window is required.
 - [ ] **WIN-09** Tray icon, menu, tooltip, and balloons.
 - [ ] **WIN-10** Known folders and paths.
 - [ ] **WIN-11** Windows 11 version gate and manifest.

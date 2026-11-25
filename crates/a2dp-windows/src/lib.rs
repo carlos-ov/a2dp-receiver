@@ -19,6 +19,8 @@ pub mod com;
 #[cfg(windows)]
 pub mod panic;
 #[cfg(windows)]
+pub mod power;
+#[cfg(windows)]
 pub mod single_instance;
 #[cfg(windows)]
 pub mod startup;
@@ -37,6 +39,8 @@ pub use audio_endpoint::{RenderEndpoint, default_render_endpoint, try_default_re
 #[cfg(windows)]
 pub use com::{ComApartment, ComError, Hresult};
 pub use panic::{PanicReport, catch_panic, install_panic_hook};
+#[cfg(windows)]
+pub use power::{PowerError, PowerWatcher, watch_power_resume};
 #[cfg(windows)]
 pub use single_instance::{
     MUTEX_NAME, SHOW_EVENT_NAME, ShowWatcher, SingleInstance, SingleInstanceError,
