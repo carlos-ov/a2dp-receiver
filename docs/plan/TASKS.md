@@ -54,7 +54,11 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
   differential harness matched the upstream `.NET` policy for all delays, the
   30 s cap, custom lists, sub-millisecond delays, and rejection cases.
   Negative delays and negative attempts are unrepresentable in Rust.
-- [ ] **CORE-05** Health policy and tests. Depends on CORE-03.
+- [x] **CORE-05** Health policy and tests. Depends on CORE-03. Owner: agent.
+  Evidence: `a2dp-core/src/health.rs`, 14 passing health tests. A differential
+  harness matched 189 upstream `.NET` observations across all states, session
+  values, target flags, four strike thresholds, repeated triggers, and reset.
+  The policy is worker-owned and takes `&mut self` instead of a lock.
 - [ ] **CORE-06** Notification policy and tests. Depends on CORE-03.
 - [ ] **CORE-07** Diagnostics ring buffer, report, and file sink. Depends on
   FND-01.
