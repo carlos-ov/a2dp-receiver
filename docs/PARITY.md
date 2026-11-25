@@ -25,7 +25,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Connection lifecycle | Start/Open/Close, state events, stale-event guard | WIN-03 | done |
 | Open timeout | Abandon a stuck `OpenAsync`, never reuse it | WIN-03, APP-01 | in progress |
 | Default output | Resolve the default render endpoint name | WIN-04 | done |
-| Startup | `HKCU\...\Run`, `--background` | WIN-05 | pending |
+| Startup | `HKCU\...\Run`, `--background` | WIN-05 | done |
 | Theme | `AppsUseLightTheme`, default light, live switch | WIN-06 | pending |
 | Single instance | Named mutex plus show event | WIN-07 | pending |
 | Power resume | Reconnect after resume | WIN-08 | pending |

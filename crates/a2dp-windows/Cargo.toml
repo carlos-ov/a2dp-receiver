@@ -29,6 +29,7 @@ windows = { version = "0.62", features = [
     "Media_Audio",
     "Media_Devices",
     "Win32_Foundation",
+    "Win32_System_Registry",
     "Win32_System_WinRT",
 ] }
 windows-collections = "0.3"

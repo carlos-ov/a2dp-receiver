@@ -16,7 +16,10 @@ pub mod a2dp;
 pub mod audio_endpoint;
 #[cfg(windows)]
 pub mod com;
+#[cfg(windows)]
 pub mod panic;
+#[cfg(windows)]
+pub mod startup;
 #[cfg(windows)]
 pub mod watcher;
 
@@ -30,6 +33,11 @@ pub use audio_endpoint::{RenderEndpoint, default_render_endpoint, try_default_re
 #[cfg(windows)]
 pub use com::{ComApartment, ComError, Hresult};
 pub use panic::{PanicReport, catch_panic, install_panic_hook};
+#[cfg(windows)]
+pub use startup::{
+    BACKGROUND_ARGUMENT, RUN_KEY_PATH, StartupError, StartupStatus, VALUE_NAME, command_for,
+    is_enabled, set_enabled, startup_command, status,
+};
 #[cfg(windows)]
 pub use watcher::{
     EndpointEvent, EndpointWatcher, IS_CONNECTED_PROPERTY, SourceEvent, SourceWatcher,

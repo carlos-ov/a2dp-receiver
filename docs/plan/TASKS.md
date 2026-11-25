@@ -142,7 +142,15 @@ workflow can also test it on Linux.
   is carried in the result so the app can log both upstream messages without the
   platform layer depending on the locale. The integration test resolved
   `Headphones (HyperX Cloud III Wireless)` on this machine.
-- [ ] **WIN-05** Startup registry value.
+- [x] **WIN-05** Startup registry value. Owner: agent. Evidence:
+  `a2dp-windows/src/startup.rs`, 7 tests including a real registry round trip
+  under `HKCU\Software\A2DPReceiver\Tests` that cleans up after itself.
+  `status` reads `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` value
+  `A2DPReceiver`, distinguishes enabled, disabled, points-elsewhere, and error,
+  and compares commands case-insensitively. `set_enabled` writes
+  `"<current exe>" --background`, treats a missing value or key as success on
+  disable, and returns a typed Win32 error. The platform layer leaves logging
+  and localized messages to the app. The identity follows ADR-0004.
 - [ ] **WIN-06** Theme registry value.
 - [ ] **WIN-07** Single instance and show event.
 - [ ] **WIN-08** Power resume notification.
