@@ -45,8 +45,10 @@ fn main() {
         }
     };
 
-    // APP-06 will select the Windows UI locale; English is the current fallback.
-    let strings = match UiStrings::english() {
+    // The user locale selects the catalog; unsupported tags fall back to
+    // English, and every pt* tag shares the neutral Portuguese catalog.
+    let locale_tag = a2dp_windows::user_locale_name();
+    let strings = match UiStrings::for_tag(&locale_tag) {
         Ok(strings) => Arc::new(strings),
         Err(error) => {
             show_error(
@@ -67,6 +69,7 @@ fn main() {
             return;
         }
     };
+    host.diagnostics().add(format!("UI locale: {locale_tag}"));
 
     let (show_sender, show_receiver) = crossbeam_channel::unbounded();
     let show_watcher = match a2dp_windows::watch_show(show_sender) {

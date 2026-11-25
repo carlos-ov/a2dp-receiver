@@ -15,10 +15,9 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
   the real integration checks pass on this machine, but the M2 gate requires a
   paired phone to play audio for 30 minutes. See `docs/HARDWARE-TESTS.md`.
 - M3 and later: pending.
-  - APP-01 (worker actor), APP-02 (app host), APP-03 (egui shell), APP-04
-    (diagnostics copy), and APP-05 (tray/close-to-hide) are done; APP-06
-    (i18n/theme), the manual tray checklist, and the M3 hardware matrix are
-    pending.
+  - All application tasks APP-01..APP-06 are done. The M3 hardware matrix, M4
+    manual registry/power/log checks, M5 visual/RDP/tray checks, M6 release
+    tasks, and M7 hardening are pending.
 
 ## Foundations (M0)
 
@@ -288,8 +287,15 @@ hardware or interactive validation; see `docs/HARDWARE-TESTS.md`.
   smoke test sent `WM_CLOSE`, confirmed the window was hidden and the process
   alive, then launched a second instance and confirmed the window was visible
   again. Tray menu/balloon clicks remain in the manual M5 checklist.
-- [ ] **APP-06** i18n wiring and theme palette. Depends on APP-03, CORE-08, and
-  WIN-06.
+- [x] **APP-06** i18n wiring and theme palette. Depends on APP-03, CORE-08, and
+  WIN-06. Owner: agent. Evidence: `a2dp-windows/src/locale.rs` (2 tests),
+  `a2dp-app/src/ui/theme.rs` (4 tests), and a Portuguese tray-text test. `main`
+  reads the Windows user locale with `GetUserDefaultLocaleName` and selects
+  `UiStrings::for_tag`; every `pt*` tag uses the neutral Portuguese catalog and
+  unsupported tags use English. The palette ports all 21 Light/Dark tokens,
+  maps them to `egui::Visuals`, applies the current theme at startup, and
+  watches the registry for live changes. The app logged `UI locale: en-US` on
+  this machine; the Portuguese tooltip/header/labels are covered by tests.
 
 ## Release (M6)
 

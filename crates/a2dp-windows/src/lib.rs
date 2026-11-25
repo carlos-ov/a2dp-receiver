@@ -17,6 +17,8 @@ pub mod audio_endpoint;
 #[cfg(windows)]
 pub mod com;
 #[cfg(windows)]
+pub mod locale;
+#[cfg(windows)]
 pub mod message_box;
 #[cfg(windows)]
 pub mod os_version;
@@ -49,6 +51,8 @@ pub use audio_endpoint::{
 };
 #[cfg(windows)]
 pub use com::{ComApartment, ComError, Hresult};
+#[cfg(windows)]
+pub use locale::{DEFAULT_LOCALE, user_locale_name};
 #[cfg(windows)]
 pub use message_box::show_error;
 #[cfg(windows)]

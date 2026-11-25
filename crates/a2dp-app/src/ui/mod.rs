@@ -10,17 +10,22 @@
 //! The window never blocks on WinRT. `logic` polls the host and tray even while
 //! the window is hidden, so balloons and the show event still work.
 
+pub mod theme;
+
 use std::sync::Arc;
 use std::time::Duration;
 
 use a2dp_core::{
-    ConnectionSnapshot, ConnectionState, ConnectionTone, FormatArg, NotificationPolicy,
-    TrayNotification, UiKey, UiStrings,
+    ConnectionSnapshot, ConnectionState, FormatArg, NotificationPolicy, TrayNotification, UiKey,
+    UiStrings,
 };
-use a2dp_windows::{BalloonKind, Tray, TrayEvent, TrayLabels, TrayStatus};
+use a2dp_windows::{
+    BalloonKind, Theme, ThemeReading, ThemeWatcher, Tray, TrayEvent, TrayLabels, TrayStatus,
+    current_theme, watch_themes,
+};
 use crossbeam_channel::Receiver;
 use eframe::egui;
-use eframe::egui::{Color32, RichText};
+use eframe::egui::RichText;
 
 use crate::app_host::{AppHost, HostEvent};
 
@@ -44,6 +49,10 @@ pub struct ReceiverApp {
     show_events: Receiver<()>,
     notification_policy: NotificationPolicy,
     last_tray_status: Option<TrayStatus>,
+    theme: Theme,
+    palette: theme::Palette,
+    theme_events: Receiver<ThemeReading>,
+    _theme_watcher: Option<ThemeWatcher>,
     hidden: bool,
     exiting: bool,
 }
@@ -57,6 +66,26 @@ impl ReceiverApp {
         show_events: Receiver<()>,
         start_hidden: bool,
     ) -> Self {
+        let reference = current_theme();
+        let theme = reference.theme();
+        if let Some(error) = reference.error() {
+            host.diagnostics().add(format!(
+                "Could not read the Windows theme preference: {error}"
+            ));
+        }
+        let palette = theme::palette(theme);
+        cc.egui_ctx.set_visuals(theme::visuals(theme));
+
+        let (theme_sender, theme_events) = crossbeam_channel::unbounded();
+        let theme_watcher = match watch_themes(theme_sender) {
+            Ok(watcher) => Some(watcher),
+            Err(error) => {
+                host.diagnostics()
+                    .add(format!("Could not watch the Windows theme: {error}"));
+                None
+            }
+        };
+
         let labels = tray_labels(strings.as_ref());
         let status = tray_status(&host, strings.as_ref());
 
@@ -127,12 +156,35 @@ impl ReceiverApp {
             show_events: forwarded_show_events,
             notification_policy: NotificationPolicy::new(),
             last_tray_status: Some(status),
+            theme,
+            palette,
+            theme_events,
+            _theme_watcher: theme_watcher,
             hidden,
             exiting: false,
         }
     }
 
     fn poll_events(&mut self, ctx: &egui::Context) {
+        let mut next_theme = None;
+        while let Ok(reading) = self.theme_events.try_recv() {
+            if let Some(error) = reading.error()
+                && let Some(host) = self.host.as_ref()
+            {
+                host.diagnostics().add(format!(
+                    "Could not read the Windows theme preference: {error}"
+                ));
+            }
+            next_theme = Some(reading.theme());
+        }
+        if let Some(theme) = next_theme
+            && theme != self.theme
+        {
+            self.theme = theme;
+            self.palette = theme::palette(theme);
+            ctx.set_visuals(theme::visuals(theme));
+        }
+
         let mut notifications = Vec::new();
         if let Some(host) = self.host.as_mut() {
             for event in host.poll() {
@@ -294,6 +346,7 @@ impl eframe::App for ReceiverApp {
         };
 
         let strings = self.strings.clone();
+        let palette = self.palette;
         let mut selected_id = self.selected_id.clone();
         let mut next_message = self.message.clone();
 
@@ -303,9 +356,9 @@ impl eframe::App for ReceiverApp {
                 ui.horizontal(|ui| {
                     ui.colored_label(
                         if warning {
-                            warning_color()
+                            theme::warning_color(&palette)
                         } else {
-                            copied_color()
+                            theme::success_color(&palette)
                         },
                         &text,
                     );
@@ -324,7 +377,7 @@ impl eframe::App for ReceiverApp {
             ui.add_space(8.0);
 
             let snapshot = host.state();
-            let color = tone_color(snapshot.state.tone());
+            let color = theme::tone_color(snapshot.state.tone(), &palette);
             ui.label(RichText::new(&snapshot.message).size(20.0).color(color));
             ui.add_space(4.0);
 
@@ -393,7 +446,7 @@ impl eframe::App for ReceiverApp {
                 }
             });
             if let Some(error) = endpoint_error {
-                ui.colored_label(warning_color(), error);
+                ui.colored_label(theme::warning_color(&palette), error);
             }
 
             ui.separator();
@@ -443,25 +496,8 @@ impl Drop for ReceiverApp {
     }
 }
 
-fn tone_color(tone: ConnectionTone) -> Color32 {
-    match tone {
-        ConnectionTone::Ok => Color32::from_rgb(52, 168, 83),
-        ConnectionTone::Warning => Color32::from_rgb(230, 150, 40),
-        ConnectionTone::Progress => Color32::from_rgb(66, 133, 244),
-        ConnectionTone::Neutral => Color32::GRAY,
-    }
-}
-
-fn warning_color() -> Color32 {
-    Color32::from_rgb(230, 150, 40)
-}
-
-fn copied_color() -> Color32 {
-    Color32::from_rgb(52, 168, 83)
-}
-
 /// The state label for the tray and window status.
-pub fn state_label(strings: &UiStrings, state: ConnectionState) -> String {
+fn state_label(strings: &UiStrings, state: ConnectionState) -> String {
     let key = match state {
         ConnectionState::Connected => UiKey::Connected,
         ConnectionState::Recovering => UiKey::Reconnecting,
@@ -511,7 +547,7 @@ mod tests {
     use super::{
         INITIAL_SIZE, MINIMUM_SIZE, device_header_for, state_label, tooltip_for, tray_labels,
     };
-    use a2dp_core::{ConnectionState, UiStrings};
+    use a2dp_core::{ConnectionState, Locale, UiStrings};
 
     #[test]
     fn the_window_sizes_match_the_decisions() {
@@ -565,5 +601,21 @@ mod tests {
         assert_eq!(labels.reconnect, "Reconnect");
         assert_eq!(labels.exit, "Exit");
         assert!(!labels.start_with_windows.is_empty());
+    }
+
+    #[test]
+    fn the_tray_text_is_localized_in_portuguese() {
+        let strings = UiStrings::load(Locale::Portuguese).expect("embedded Portuguese catalog");
+
+        assert_eq!(
+            tooltip_for(&strings, ConnectionState::Connected),
+            "A2DP Receiver - Conectado"
+        );
+        assert_eq!(device_header_for(&strings, Some("Pixel")), "Origem: Pixel");
+        assert_eq!(
+            device_header_for(&strings, None),
+            "Nenhuma origem selecionada"
+        );
+        assert_eq!(tray_labels(&strings).open, "Abrir");
     }
 }

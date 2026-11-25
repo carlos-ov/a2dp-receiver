@@ -29,6 +29,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Default output | Resolve the default render endpoint name | WIN-04 | done |
 | Startup | `HKCU\...\Run`, `--background` | WIN-05 | done |
 | Theme | `AppsUseLightTheme`, default light, live switch | WIN-06 | done |
+| UI locale | Windows user locale, pt-BR/pt-PT, English fallback | APP-06 | done |
 | Single instance | Named mutex plus show event | WIN-07 | done |
 | Power resume | Reconnect after resume | WIN-08 | done |
 | Tray | Icon, menu, tooltip, 5 s balloons, 63-char tooltip | WIN-09, APP-05 | done |
@@ -38,7 +39,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Window | Status, source, connect/reconnect, output, preferences | APP-03 | done |
 | Diagnostics panel | Ring report, expander, copyable redacted report | APP-04 | done |
 | Minimum window size | Upstream discrepancy: 560x420 vs 600x480 | APP-03 | done |
-| Light/dark palette | Upstream tokens, WCAG AA pairs | APP-06 | pending |
+| Light/dark palette | Upstream tokens, WCAG AA pairs | APP-06 | done |
 | Logging | Diagnostics plus rotating file | CORE-07 | done |
 | Update checker | Upstream polls GitHub releases | n/a | removed by ADR-0005 |
 | Telemetry | Upstream has none | n/a | none added |
@@ -95,6 +96,13 @@ cite the upstream file or test it reproduces. Differences require an ADR.
   feature. See ADR-0009. The UI uses only stable APIs.
 - The minimum window width/height is 600x480, the larger value from the upstream
   test matrix; the XAML value is 560x420.
+- The locale comes from `GetUserDefaultLocaleName` (the user locale) rather than
+  WPF `CurrentUICulture` (the UI language). They normally match; only English and
+  Portuguese are supported, so the difference is limited. The user's locale tag
+  is logged at startup.
+- The palette token values match `Light.xaml` / `Dark.xaml`; the mapping onto
+  egui widget visuals is an approximation because the two toolkits do not have
+  identical widget roles. Contrast pairs are preserved.
 - Closing the window hides it only when the tray exists. If the tray cannot be
   created, the window stays visible and closing exits, so the user is never left
   with an unreachable hidden process.

@@ -16,7 +16,10 @@
 > output refresh, startup, and diagnostics. The diagnostics report is copyable
 > and redacts device IDs and user-profile paths. The tray shows the status and
 > balloons, closing hides to the tray, and a second launch raises the window.
-> Locale selection and the Windows theme palette are not implemented yet.
+> The Windows locale selects English or Portuguese, and the light/dark palette
+> follows the Windows theme including live switches. The application code is
+> feature-complete; hardware validation, release engineering, and hardening are
+> not done yet.
 >
 > This repository is the Rust implementation. The upstream .NET repository at
 > `../bluetooth-audio-receiver` is the behavioral oracle. Do not modify it from
