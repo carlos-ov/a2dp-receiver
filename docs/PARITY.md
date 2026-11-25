@@ -34,8 +34,9 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Tray | Icon, menu, tooltip, 5 s balloons, 63-char tooltip | WIN-09, APP-05 | in progress |
 | Paths | `%LOCALAPPDATA%\A2DPReceiver` | WIN-10 | done |
 | Minimum OS | Windows 11 build 22000 runtime gate plus manifest | WIN-11 | done |
-| Window | Status, source, output, preferences, diagnostics | APP-03, APP-04 | pending |
-| Minimum window size | Upstream discrepancy: 560x420 vs 600x480 | APP-03 | pending |
+| Window | Status, source, connect/reconnect, output, preferences | APP-03 | done |
+| Diagnostics panel | Ring report, expander, copyable redacted report | APP-03, APP-04 | in progress |
+| Minimum window size | Upstream discrepancy: 560x420 vs 600x480 | APP-03 | done |
 | Light/dark palette | Upstream tokens, WCAG AA pairs | APP-06 | pending |
 | Logging | Diagnostics plus rotating file | CORE-07 | done |
 | Update checker | Upstream polls GitHub releases | n/a | removed by ADR-0005 |
@@ -88,6 +89,13 @@ cite the upstream file or test it reproduces. Differences require an ADR.
   serialized, but no WPF dispatcher is involved.
 - A failure to start the diagnostic file sink is logged and the app continues
   with the in-memory report; the upstream constructor would fail startup.
+- The window uses eframe/egui 0.35 instead of the newest line because
+  `read-fonts 0.41.0`, pulled by eframe 0.36/0.37, fails to build with its `std`
+  feature. See ADR-0009. The UI uses only stable APIs.
+- The minimum window width/height is 600x480, the larger value from the upstream
+  test matrix; the XAML value is 560x420.
+- Closing the window exits until APP-05 adds the tray and intercepts the close
+  to hide.
 
 ## Known unresolved items
 

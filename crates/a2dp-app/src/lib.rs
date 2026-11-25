@@ -6,4 +6,5 @@
 #![forbid(unsafe_code)]
 
 pub mod app_host;
+pub mod ui;
 pub mod worker;

@@ -8,14 +8,13 @@ This is a Rust reimplementation of
 [Bluetooth Audio Receiver](https://github.com/vicromao/bluetooth-audio-receiver).
 The upstream .NET project is the behavioral reference, not a runtime dependency.
 
-> **Status: M3 in progress; M2 hardware sign-off pending.** The workspace, CI,
-> licensing, and architecture records exist. The core domain and the Windows
-> platform layer are implemented. The worker actor owns the connection state,
-> generation, retries, watchdog, kick, and shutdown behind a testable platform
-> trait, and the app host composes settings, diagnostics, auto-connect, endpoint,
-> and startup. The UI and tray wiring are not implemented yet, and the M2 audio
-> smoke test still needs a paired phone. Do not expect audio to play from this
-> repository until the UI is complete and hardware-tested.
+> **Status: M3/M5 in progress; M2 hardware sign-off pending.** The workspace, CI,
+> licensing, and architecture records exist. The core domain, Windows platform
+> layer, worker actor, and app host are implemented, and the egui window shows
+> status, source selection, connect/reconnect, output, startup, and diagnostics.
+> Tray/close-to-hide, diagnostics copy, locale selection, and the palette remain;
+> the M2 audio smoke test still needs a paired phone. Do not expect a finished
+> product until those tasks and the hardware tests are complete.
 
 ## Scope
 

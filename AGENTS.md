@@ -10,10 +10,11 @@
 > A2DP and paired-endpoint watchers, the connection lifecycle with an open
 > timeout, the default render endpoint, startup and theme registry values, single
 > instance and show event, power resume, the tray, known folders, the Windows 11
-> gate, and the application manifest. The worker actor and the app host are
-> implemented; the app host loads settings, owns the diagnostic file sink, and
-> coordinates auto-connect. The UI, tray wiring, and diagnostics panel are not
-> implemented yet.
+> gate, and the application manifest. The worker actor, app host, and egui window
+> are implemented; the app host loads settings, owns the diagnostic file sink,
+> coordinates auto-connect, and the window provides status, source selection,
+> output refresh, startup, and diagnostics. Tray/close-to-hide, diagnostics copy,
+> locale selection, and the palette are not implemented yet.
 >
 > This repository is the Rust implementation. The upstream .NET repository at
 > `../bluetooth-audio-receiver` is the behavioral oracle. Do not modify it from

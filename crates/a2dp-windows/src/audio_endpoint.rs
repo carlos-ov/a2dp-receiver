@@ -13,7 +13,7 @@ use windows::Devices::Enumeration::DeviceInformation;
 use windows::Media::Devices::{AudioDeviceRole, MediaDevice};
 use windows::core::HSTRING;
 
-use super::com::Hresult;
+use super::com::{ComApartment, Hresult};
 
 /// The default render endpoint, or the fallback name and the query error.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +44,46 @@ pub fn default_render_endpoint(fallback: &str) -> RenderEndpoint {
         Err(error) => RenderEndpoint {
             name: fallback.to_owned(),
             error: Some(error),
+        },
+    }
+}
+
+/// Queries the default render endpoint on a dedicated MTA thread.
+///
+/// Use this from threads that must not initialize COM themselves, such as the
+/// UI thread. The short-lived thread owns its apartment and joins before this
+/// returns.
+pub fn default_render_endpoint_threaded(fallback: &str) -> RenderEndpoint {
+    let owned_fallback = fallback.to_owned();
+    let thread_fallback = owned_fallback.clone();
+
+    let thread = std::thread::Builder::new()
+        .name("a2dp-endpoint".to_owned())
+        .spawn(move || match ComApartment::initialize_mta() {
+            Ok(_apartment) => default_render_endpoint(&thread_fallback),
+            Err(error) => RenderEndpoint {
+                name: thread_fallback,
+                error: Some(Hresult::new(
+                    0,
+                    format!("COM initialization failed: {error}"),
+                )),
+            },
+        });
+
+    match thread {
+        Ok(handle) => match handle.join() {
+            Ok(endpoint) => endpoint,
+            Err(_) => RenderEndpoint {
+                name: owned_fallback,
+                error: Some(Hresult::new(0, "the endpoint thread panicked")),
+            },
+        },
+        Err(error) => RenderEndpoint {
+            name: owned_fallback,
+            error: Some(Hresult::new(
+                0,
+                format!("could not start the endpoint thread: {error}"),
+            )),
         },
     }
 }

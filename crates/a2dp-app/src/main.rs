@@ -1,19 +1,95 @@
 //! A2DP Receiver application entry point.
 //!
-//! APP-01 provides the worker actor in the library. The composition root, UI,
-//! tray, and diagnostics panel arrive in APP-02 through APP-06.
+//! The binary performs the Windows 11 gate, claims the single-instance mutex,
+//! resolves the application folders, creates the [`AppHost`], and runs the egui
+//! window. The tray, show-event handling, and close-to-hide behavior arrive in
+//! APP-05; the locale selection and palette arrive in APP-06.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::sync::Arc;
+
+use a2dp_app::app_host::AppHost;
+use a2dp_app::ui::{INITIAL_SIZE, MINIMUM_SIZE, ReceiverApp};
+use a2dp_core::UiStrings;
+use a2dp_windows::{
+    AppPaths, SingleInstance, SingleInstanceOutcome, is_supported_windows, show_error,
+};
+
 fn main() {
-    // Keep the binary runnable without pulling in the UI stack yet. APP-03 will
-    // initialize the main-thread MTA with `ComApartment`, call
-    // `a2dp_windows::is_supported_windows`, report a localized error if needed,
-    // and start `AppHost`.
-    let _windows_layer_available = a2dp_windows::is_windows();
-    let _version = a2dp_core::VERSION;
-    let _worker_config = a2dp_app::worker::WorkerConfig::default();
+    if !is_supported_windows() {
+        show_error(
+            "A2DP Receiver",
+            "A2DP Receiver requires Windows 11 build 22000 or later.",
+        );
+        return;
+    }
+
+    let instance = match SingleInstance::acquire() {
+        SingleInstanceOutcome::Acquired(instance) => Some(instance),
+        SingleInstanceOutcome::AlreadyRunning => return,
+        // The upstream continues without the guard; losing it only permits a
+        // second copy, which is less harmful than refusing to start.
+        SingleInstanceOutcome::Degraded(_) => None,
+    };
+
+    let paths = match AppPaths::resolve() {
+        Ok(paths) => paths,
+        Err(error) => {
+            show_error(
+                "A2DP Receiver",
+                &format!("Could not resolve the application folders: {error}"),
+            );
+            return;
+        }
+    };
+
+    // APP-06 will select the Windows UI locale; English is the current fallback.
+    let strings = match UiStrings::english() {
+        Ok(strings) => Arc::new(strings),
+        Err(error) => {
+            show_error(
+                "A2DP Receiver",
+                &format!("Could not load the user interface strings: {error}"),
+            );
+            return;
+        }
+    };
+
+    let host = match AppHost::start(paths, strings.clone()) {
+        Ok(host) => host,
+        Err(error) => {
+            show_error(
+                "A2DP Receiver",
+                &format!("The receiver could not start: {error}"),
+            );
+            return;
+        }
+    };
+
+    let options = eframe::NativeOptions {
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_inner_size(INITIAL_SIZE)
+            .with_min_inner_size(MINIMUM_SIZE),
+        ..Default::default()
+    };
+
+    let result = eframe::run_native(
+        "A2DP Receiver",
+        options,
+        Box::new(move |cc| Ok(Box::new(ReceiverApp::new(cc, host, strings)))),
+    );
+
+    if let Err(error) = result {
+        show_error(
+            "A2DP Receiver",
+            &format!("Could not start the window: {error}"),
+        );
+    }
+
+    // Release the single-instance mutex on the thread that acquired it.
+    drop(instance);
 }
 
 #[cfg(test)]

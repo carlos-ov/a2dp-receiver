@@ -17,6 +17,8 @@ pub mod audio_endpoint;
 #[cfg(windows)]
 pub mod com;
 #[cfg(windows)]
+pub mod message_box;
+#[cfg(windows)]
 pub mod os_version;
 #[cfg(windows)]
 pub mod panic;
@@ -41,9 +43,14 @@ pub use a2dp::{
     PlaybackConnection, PlaybackState, create_for,
 };
 #[cfg(windows)]
-pub use audio_endpoint::{RenderEndpoint, default_render_endpoint, try_default_render_name};
+pub use audio_endpoint::{
+    RenderEndpoint, default_render_endpoint, default_render_endpoint_threaded,
+    try_default_render_name,
+};
 #[cfg(windows)]
 pub use com::{ComApartment, ComError, Hresult};
+#[cfg(windows)]
+pub use message_box::show_error;
 #[cfg(windows)]
 pub use os_version::{
     MINIMUM_BUILD, VersionError, WindowsVersion, is_supported_windows, windows_version,

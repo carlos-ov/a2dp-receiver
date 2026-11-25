@@ -371,9 +371,16 @@ impl<P: Platform> Worker<P> {
             .name("a2dp-worker".to_owned())
             .spawn(move || {
                 let mut worker = worker;
+                let apartment = a2dp_windows::ComApartment::initialize_mta();
+                if let Err(error) = &apartment {
+                    worker.log(format!(
+                        "Could not initialize the Bluetooth worker COM apartment: {error}"
+                    ));
+                }
                 if let Err(report) = a2dp_windows::catch_panic("a2dp-worker", || worker.run()) {
                     panic_sink.add(&report.to_string());
                 }
+                drop(apartment);
                 let _ = done_sender.send(());
             })
             .map_err(WorkerError::Thread)?;

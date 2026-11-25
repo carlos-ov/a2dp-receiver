@@ -15,8 +15,9 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
   the real integration checks pass on this machine, but the M2 gate requires a
   paired phone to play audio for 30 minutes. See `docs/HARDWARE-TESTS.md`.
 - M3 and later: pending.
-  - APP-01 (worker actor) and APP-02 (app host) are done; the UI, tray wiring,
-    diagnostics panel, and M3 hardware matrix are pending.
+  - APP-01 (worker actor), APP-02 (app host), and APP-03 (egui shell) are done;
+    APP-04 (diagnostics copy), APP-05 (tray/close-to-hide), APP-06 (i18n/theme),
+    and the M3 hardware matrix are pending.
 
 ## Foundations (M0)
 
@@ -30,7 +31,7 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
 - [x] **FND-03** LICENSE, NOTICE, and upstream attribution.
   Owner: agent. Evidence: `LICENSE`, `NOTICE`, README attribution section.
 - [x] **FND-04** Architecture decision records.
-  Owner: agent. Evidence: `docs/adr/0001` through `0008`.
+  Owner: agent. Evidence: `docs/adr/0001` through `0009`.
 - [x] **FND-05** README, parity matrix, and hardware test stubs.
   Owner: agent. Evidence: `README.md`, `docs/PARITY.md`,
   `docs/HARDWARE-TESTS.md`.
@@ -253,8 +254,17 @@ hardware or interactive validation; see `docs/HARDWARE-TESTS.md`.
   also provides reconnect, endpoint refresh, the Start with Windows toggle with
   localized messages, and timed shutdown. A mock-platform test loads a saved
   target, emits the source, and reaches Connected.
-- [ ] **APP-03** egui shell: status, source, output, preferences. Depends on
-  APP-01.
+- [x] **APP-03** egui shell: status, source, output, preferences. Depends on
+  APP-01. Owner: agent. Evidence: `a2dp-app/src/ui/mod.rs`, 2 UI tests plus the
+  host/worker tests. The window is 720x640 with a 600x480 minimum (the larger
+  test-matrix value), and shows the status message with its tone, the source
+  combo, Connect/Reconnect, the default output with Refresh, the Start with
+  Windows checkbox, and a scrollable diagnostics expander. Actions never block
+  the UI; the window polls the host every 100 ms. `main` runs the Windows 11
+  gate, claims the single instance, resolves paths, creates the host, and shows
+  fatal startup errors with a native message box. The release binary launched,
+  resolved the real endpoint, and started both watchers on this machine.
+  Close-to-hide and the tray are APP-05; the palette and locale are APP-06.
 - [ ] **APP-04** Diagnostics panel and copyable report. Depends on APP-03 and
   CORE-07.
 - [ ] **APP-05** Tray integration and balloons. Depends on APP-01 and WIN-09.

@@ -12,9 +12,9 @@
 //!
 //! # COM
 //!
-//! [`AppHost::start_with_platform`] and [`AppHost::refresh_endpoint`] query
-//! WinRT on the calling thread. Call them on a thread that has initialized a
-//! multithreaded apartment with [`a2dp_windows::ComApartment`].
+//! The host does not require the caller to initialize COM. The endpoint query
+//! uses a short-lived MTA thread and the worker initializes its own apartment.
+//! The WinRT objects remain owned by the worker thread.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -25,7 +25,7 @@ use a2dp_core::{
     DiagnosticFileSink, DiagnosticsReport, DiagnosticsSink, SettingsError, SettingsStore,
     StateMessages, UiKey, UiStrings,
 };
-use a2dp_windows::{AppPaths, RenderEndpoint, StartupStatus, default_render_endpoint};
+use a2dp_windows::{AppPaths, RenderEndpoint, StartupStatus, default_render_endpoint_threaded};
 use thiserror::Error;
 
 use crate::worker::{
@@ -110,7 +110,7 @@ impl AppHost {
         let settings = settings_store.load();
 
         let fallback = strings.get(UiKey::NoDefaultOutput);
-        let endpoint = default_render_endpoint(fallback);
+        let endpoint = default_render_endpoint_threaded(fallback);
         log_endpoint(diagnostics.as_ref(), &endpoint);
 
         let startup_enabled = read_startup_status(diagnostics.as_ref());
@@ -205,7 +205,7 @@ impl AppHost {
     /// Re-queries the default Windows output and logs the upstream messages.
     pub fn refresh_endpoint(&mut self) -> &RenderEndpoint {
         let fallback = self.strings.get(UiKey::NoDefaultOutput);
-        self.endpoint = default_render_endpoint(fallback);
+        self.endpoint = default_render_endpoint_threaded(fallback);
         log_endpoint(self.diagnostics.as_ref(), &self.endpoint);
         &self.endpoint
     }
@@ -386,9 +386,7 @@ fn read_startup_status(sink: &dyn DiagnosticsSink) -> bool {
 mod tests {
     use super::*;
     use crate::worker::{Connection, PlatformError};
-    use a2dp_windows::{
-        ComApartment, ConnectionEvent, EndpointEvent, OpenOutcome, PlaybackState, SourceEvent,
-    };
+    use a2dp_windows::{ConnectionEvent, EndpointEvent, OpenOutcome, PlaybackState, SourceEvent};
     use crossbeam_channel::Sender;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -555,7 +553,6 @@ mod tests {
 
     #[test]
     fn the_host_starts_and_auto_connects_the_saved_source() {
-        let _apartment = ComApartment::initialize_mta().expect("MTA");
         let root = temp_root();
         std::fs::create_dir_all(&root).expect("temp root");
         let paths = AppPaths::from_root(root.clone());
