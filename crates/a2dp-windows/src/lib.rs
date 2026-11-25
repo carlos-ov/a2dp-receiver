@@ -11,11 +11,18 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 #[cfg(windows)]
+pub mod a2dp;
+#[cfg(windows)]
 pub mod com;
 pub mod panic;
 #[cfg(windows)]
 pub mod watcher;
 
+#[cfg(windows)]
+pub use a2dp::{
+    ConnectionError, ConnectionEvent, DEFAULT_OPEN_TIMEOUT, OpenOutcome, OpenStatus,
+    PlaybackConnection, PlaybackState, create_for,
+};
 #[cfg(windows)]
 pub use com::{ComApartment, ComError, Hresult};
 pub use panic::{PanicReport, catch_panic, install_panic_hook};

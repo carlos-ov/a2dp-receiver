@@ -122,7 +122,17 @@ workflow can also test it on Linux.
   and teardown detaches handlers before stopping. The ignored integration test
   started both watchers, received `EnumerationCompleted`, and observed no
   callback failure on this machine.
-- [ ] **WIN-03** Connection lifecycle: create, start, open, close, events.
+- [x] **WIN-03** Connection lifecycle: create, start, open, close, events. Owner:
+  agent. Evidence: `a2dp-windows/src/a2dp.rs`, 6 unit tests plus two
+  `windows-integration` tests. `PlaybackConnection` maps `TryCreateFromId`,
+  `StartAsync`, `StateChanged`, and `Close`; `PlaybackState` and `OpenStatus`
+  preserve known and unknown WinRT values with the upstream `ToString` text.
+  `OpenAsync` runs on a short-lived MTA helper thread and the worker waits at
+  most 30 s. A timeout detaches the handler, marks the handle abandoned, and the
+  helper closes the connection when the call returns; an acknowledgement channel
+  removes the timeout/close race. The unknown-device integration test passes on
+  this machine. The real open/close test is ignored until a paired phone is
+  available, so M2 audio playback still requires the human hardware pass.
 - [ ] **WIN-04** Default render endpoint query.
 - [ ] **WIN-05** Startup registry value.
 - [ ] **WIN-06** Theme registry value.

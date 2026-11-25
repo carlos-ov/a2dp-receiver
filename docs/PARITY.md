@@ -14,16 +14,16 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Tones | State-to-tone mapping | CORE-03 | done |
 | Reconnect | 1, 2, 5, 10, 20, 30 s backoff, 30 s cap | CORE-04 | done |
 | Health policy | 2 consecutive strikes, reset on a healthy observation | CORE-05 | done |
-| Health watchdog | 10 s interval, kick throttle 2 s | WIN-03 | pending |
+| Health watchdog | 10 s interval, kick throttle 2 s | APP-01 | pending |
 | Notifications | One balloon on connect, one on first loss | CORE-06 | done |
 | Diagnostics ring | 500 entries, timestamped, copyable report | CORE-07 | done |
 | Redaction | Device IDs and user paths in the copyable report | APP-04 | pending |
 | Log file | 2 MiB rotation, bounded writer | CORE-07 | done |
 | i18n | English, neutral `pt` shared by pt-BR/pt-PT, English fallback | CORE-08 | done |
 | Device list | ID-keyed records, case-insensitive name sort | CORE-09 | done |
-| Source enumeration | Paired A2DP sources via DeviceWatcher | WIN-02 | pending |
-| Connection lifecycle | Start/Open/Close, state events, stale-event guard | WIN-03 | pending |
-| Open timeout | Abandon a stuck `OpenAsync`, never reuse it | WIN-03, APP-01 | pending |
+| Source enumeration | Paired A2DP sources via DeviceWatcher | WIN-02 | done |
+| Connection lifecycle | Start/Open/Close, state events, stale-event guard | WIN-03 | done |
+| Open timeout | Abandon a stuck `OpenAsync`, never reuse it | WIN-03, APP-01 | in progress |
 | Default output | Resolve the default render endpoint name | WIN-04 | pending |
 | Startup | `HKCU\...\Run`, `--background` | WIN-05 | pending |
 | Theme | `AppsUseLightTheme`, default light, live switch | WIN-06 | pending |
@@ -58,6 +58,9 @@ cite the upstream file or test it reproduces. Differences require an ADR.
   languages in the differential harness.
 - Diagnostics events are bounded subscriptions. A slow subscriber drops entries
   instead of blocking the Bluetooth worker; the ring buffer keeps them.
+- `OpenAsync` has a 30 s upper bound instead of waiting forever. A timed-out
+  attempt is abandoned: the state handler is detached, the helper thread closes
+  the connection when the call returns, and the handle is never reused.
 
 ## Known unresolved items
 
