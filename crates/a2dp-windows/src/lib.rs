@@ -4,10 +4,19 @@
 //! raw Win32 calls. The WinRT connection objects will be owned by a single
 //! worker thread; see `AGENTS.md` for the threading contract.
 //!
-//! M0 only establishes the crate boundary. COM initialization and the
-//! `AudioPlaybackConnection` lifecycle arrive in WIN-01 and WIN-03.
+//! [`com::ComApartment`] initializes the multithreaded apartment every WinRT
+//! thread needs, and [`panic::install_panic_hook`] keeps worker and UI panics in
+//! the diagnostics log.
 
 #![deny(unsafe_op_in_unsafe_fn)]
+
+#[cfg(windows)]
+pub mod com;
+pub mod panic;
+
+#[cfg(windows)]
+pub use com::{ComApartment, ComError, Hresult};
+pub use panic::{PanicReport, catch_panic, install_panic_hook};
 
 /// Whether the crate was compiled for Windows.
 #[must_use]

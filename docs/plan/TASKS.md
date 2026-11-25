@@ -100,7 +100,15 @@ workflow can also test it on Linux.
 
 ## Windows platform (M2/M3/M4)
 
-- [ ] **WIN-01** COM/MTA initialization, HRESULT mapping, panic/log boundary.
+- [x] **WIN-01** COM/MTA initialization, HRESULT mapping, panic/log boundary.
+  Owner: agent. Evidence: `a2dp-windows/src/com.rs` and
+  `a2dp-windows/src/panic.rs`, 15 passing tests. `ComApartment` is a
+  thread-affine RAII guard around `RoInitialize(RO_INIT_MULTITHREADED)` and
+  `RoUninitialize`; `RPC_E_CHANGED_MODE` is a distinct `ComError` variant.
+  `Hresult` preserves the signed code and system message. `install_panic_hook`
+  writes the message, source location, and thread name to the diagnostics sink
+  before delegating to the previous hook, and a test verifies the complete
+  path. `catch_panic` converts worker/UI unwinds into a `PanicReport`.
 - [ ] **WIN-02** A2DP source selector and device watchers.
 - [ ] **WIN-03** Connection lifecycle: create, start, open, close, events.
 - [ ] **WIN-04** Default render endpoint query.
