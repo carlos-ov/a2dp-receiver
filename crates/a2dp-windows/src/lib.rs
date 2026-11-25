@@ -21,6 +21,8 @@ pub mod panic;
 #[cfg(windows)]
 pub mod startup;
 #[cfg(windows)]
+pub mod theme;
+#[cfg(windows)]
 pub mod watcher;
 
 #[cfg(windows)]
@@ -37,6 +39,11 @@ pub use panic::{PanicReport, catch_panic, install_panic_hook};
 pub use startup::{
     BACKGROUND_ARGUMENT, RUN_KEY_PATH, StartupError, StartupStatus, VALUE_NAME, command_for,
     is_enabled, set_enabled, startup_command, status,
+};
+#[cfg(windows)]
+pub use theme::{
+    LIGHT_THEME_VALUE_NAME, PERSONALIZE_KEY_PATH, Theme, ThemeError, ThemeReading, ThemeWatcher,
+    current_theme, watch_themes,
 };
 #[cfg(windows)]
 pub use watcher::{

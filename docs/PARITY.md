@@ -26,7 +26,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Open timeout | Abandon a stuck `OpenAsync`, never reuse it | WIN-03, APP-01 | in progress |
 | Default output | Resolve the default render endpoint name | WIN-04 | done |
 | Startup | `HKCU\...\Run`, `--background` | WIN-05 | done |
-| Theme | `AppsUseLightTheme`, default light, live switch | WIN-06 | pending |
+| Theme | `AppsUseLightTheme`, default light, live switch | WIN-06 | done |
 | Single instance | Named mutex plus show event | WIN-07 | pending |
 | Power resume | Reconnect after resume | WIN-08 | pending |
 | Tray | Icon, menu, tooltip, 5 s balloons, 63-char tooltip | WIN-09, APP-05 | pending |
@@ -61,6 +61,9 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 - `OpenAsync` has a 30 s upper bound instead of waiting forever. A timed-out
   attempt is abandoned: the state handler is detached, the helper thread closes
   the connection when the call returns, and the handle is never reused.
+- Theme changes use `RegNotifyChangeKeyValue` instead of
+  `SystemEvents.UserPreferenceChanged`. There is no message window dependency,
+  and the watcher thread is joined when it is dropped.
 
 ## Known unresolved items
 

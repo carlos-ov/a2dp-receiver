@@ -151,7 +151,17 @@ workflow can also test it on Linux.
   `"<current exe>" --background`, treats a missing value or key as success on
   disable, and returns a typed Win32 error. The platform layer leaves logging
   and localized messages to the app. The identity follows ADR-0004.
-- [ ] **WIN-06** Theme registry value.
+- [x] **WIN-06** Theme registry value. Owner: agent. Evidence:
+  `a2dp-windows/src/theme.rs`, 3 unit tests plus a `windows-integration` test.
+  `current_theme` reads
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize` value
+  `AppsUseLightTheme` as a DWORD; `0` is dark, any other value or a missing or
+  non-DWORD value is light, and a read failure is returned with the light
+  default. `watch_themes` replaces `SystemEvents.UserPreferenceChanged` with
+  `RegNotifyChangeKeyValue` on a dedicated thread, sends the initial reading
+  after arming the notification, deduplicates unchanged readings, and stops on
+  drop. The integration test read and watched the real preference (dark on this
+  machine). The palette and apply path belong to APP-06.
 - [ ] **WIN-07** Single instance and show event.
 - [ ] **WIN-08** Power resume notification.
 - [ ] **WIN-09** Tray icon, menu, tooltip, and balloons.
