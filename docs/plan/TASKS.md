@@ -32,8 +32,12 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
 
 ## Core domain (M1)
 
-- [ ] **CORE-01** `AppVersion` parser and ordering, 1:1 with
-  `AppVersionTests.cs`. Depends on FND-01.
+- [x] **CORE-01** `AppVersion` parser and ordering, 1:1 with
+  `AppVersionTests.cs`. Depends on FND-01. Owner: agent. Evidence:
+  `crates/a2dp-core/src/version.rs`, 17 passing tests covering all 33 upstream
+  cases plus UTF-16 ordering and bounds; a differential harness against the
+  upstream `AppVersion.cs` on .NET 10 produced identical parse and ordering
+  output for 77 inputs.
 - [ ] **CORE-02** Settings model, JSON compatibility, atomic store, and tests.
   Depends on CORE-01.
 - [ ] **CORE-03** Connection state machine, snapshot, tone map, and tests.

@@ -7,7 +7,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 
 | Area | Upstream behavior | Rust task | Status |
 | --- | --- | --- | --- |
-| Version parsing | Three numeric parts, prerelease rules, build metadata ignored | CORE-01 | pending |
+| Version parsing | Three numeric parts, prerelease rules, build metadata ignored | CORE-01 | done |
 | Settings | JSON field names, defaults, invalid JSON fallback | CORE-02 | pending |
 | Settings persistence | Atomic replace, writer shutdown | CORE-02 | pending |
 | State machine | Connect, open, connected, disconnected, failed transitions | CORE-03 | pending |

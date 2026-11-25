@@ -9,6 +9,10 @@
 
 #![forbid(unsafe_code)]
 
+pub mod version;
+
+pub use version::{AppVersion, VersionError};
+
 /// Version reported by diagnostics and the about panel.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 

@@ -1,8 +1,9 @@
 # AGENTS.md — A2DP Receiver (Rust)
 
-> **Status:** M0 (foundations) complete on 2026-11-25. The workspace, CI,
-> licensing, ADRs, parity matrix, and hardware-test contract exist. No
-> application behavior is implemented yet.
+> **Status:** M0 (foundations) complete on 2026-11-25. M1 (core domain) is in
+> progress. The workspace, CI, licensing, ADRs, parity matrix, and hardware-test
+> contract exist. The version parser and its tests are ported; the rest of the
+> application behavior is not implemented yet.
 >
 > This repository is the Rust implementation. The upstream .NET repository at
 > `../bluetooth-audio-receiver` is the behavioral oracle. Do not modify it from
@@ -325,8 +326,9 @@ logs a diagnostic.
 
 **Version compatibility:** three numeric parts; optional prerelease; build
 metadata ignored; leading zeros in numeric prerelease identifiers rejected;
-numeric identifiers rank below alphanumeric; a prerelease ranks below the same
-stable core. Port `AppVersionTests.cs` before writing the parser.
+numeric identifiers rank below alphanumeric; nonnumeric identifiers compare by
+UTF-16 ordinal order, like `string.CompareOrdinal`; a prerelease ranks below the
+same stable core. Port `AppVersionTests.cs` before writing the parser.
 
 **Controller state compatibility:** the Rust actor must reproduce the
 generation/force logic, the "duplicate request ignored" rule, the stale-event
