@@ -182,7 +182,18 @@ workflow can also test it on Linux.
   Dropping the guard unregisters before freeing the context. The integration
   test registered and unregistered the notification on this machine; no message
   window is required.
-- [ ] **WIN-09** Tray icon, menu, tooltip, and balloons.
+- [x] **WIN-09** Tray icon, menu, tooltip, and balloons. Owner: agent. Evidence:
+  `a2dp-windows/src/tray.rs`, 5 unit tests plus a real `windows-integration`
+  test. The tray owns a hidden window and a dedicated message loop. Left,
+  double, and balloon clicks send `Open`; the menu sends Open, Reconnect,
+  ToggleStartup, or Exit; the source header and startup check refresh when the
+  menu opens; the tooltip is truncated to 63 characters; balloons use the 5 s
+  timeout and info/warning/error icons. Icon creation retries five times, one
+  second apart, then sends `CreationFailed` so the app can show the window. The
+  platform layer uses the shared `IDI_APPLICATION` icon as a placeholder until
+  REL-01 settles the icon choice; labels and localized text come from the app.
+  The integration test created, updated, ballooned, and removed a real icon on
+  this machine.
 - [ ] **WIN-10** Known folders and paths.
 - [ ] **WIN-11** Windows 11 version gate and manifest.
 

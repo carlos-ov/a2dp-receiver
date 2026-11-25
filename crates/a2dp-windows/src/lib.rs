@@ -27,6 +27,8 @@ pub mod startup;
 #[cfg(windows)]
 pub mod theme;
 #[cfg(windows)]
+pub mod tray;
+#[cfg(windows)]
 pub mod watcher;
 
 #[cfg(windows)]
@@ -56,6 +58,8 @@ pub use theme::{
     LIGHT_THEME_VALUE_NAME, PERSONALIZE_KEY_PATH, Theme, ThemeError, ThemeReading, ThemeWatcher,
     current_theme, watch_themes,
 };
+#[cfg(windows)]
+pub use tray::{BalloonKind, Tray, TrayError, TrayEvent, TrayLabels, TrayStatus};
 #[cfg(windows)]
 pub use watcher::{
     EndpointEvent, EndpointWatcher, IS_CONNECTED_PROPERTY, SourceEvent, SourceWatcher,
