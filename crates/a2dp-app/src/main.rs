@@ -7,9 +7,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    // Keep the binary runnable without pulling in the UI stack yet. APP-02 will
-    // call `a2dp_windows::is_supported_windows` and report a localized error
-    // before starting the worker and UI.
+    // Keep the binary runnable without pulling in the UI stack yet. APP-03 will
+    // initialize the main-thread MTA with `ComApartment`, call
+    // `a2dp_windows::is_supported_windows`, report a localized error if needed,
+    // and start `AppHost`.
     let _windows_layer_available = a2dp_windows::is_windows();
     let _version = a2dp_core::VERSION;
     let _worker_config = a2dp_app::worker::WorkerConfig::default();

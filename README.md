@@ -10,11 +10,12 @@ The upstream .NET project is the behavioral reference, not a runtime dependency.
 
 > **Status: M3 in progress; M2 hardware sign-off pending.** The workspace, CI,
 > licensing, and architecture records exist. The core domain and the Windows
-> platform layer are implemented, and the worker actor now owns the connection
-> state, generation, retries, watchdog, kick, and shutdown behind a testable
-> platform trait. The app host and UI are not implemented yet, and the M2 audio
+> platform layer are implemented. The worker actor owns the connection state,
+> generation, retries, watchdog, kick, and shutdown behind a testable platform
+> trait, and the app host composes settings, diagnostics, auto-connect, endpoint,
+> and startup. The UI and tray wiring are not implemented yet, and the M2 audio
 > smoke test still needs a paired phone. Do not expect audio to play from this
-> repository until the app host/UI are complete and hardware-tested.
+> repository until the UI is complete and hardware-tested.
 
 ## Scope
 

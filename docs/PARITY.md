@@ -16,6 +16,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Health policy | 2 consecutive strikes, reset on a healthy observation | CORE-05 | done |
 | Health watchdog | 10 s interval, kick throttle 2 s | APP-01 | done |
 | Worker actor | Generation, retry, watchdog, kick, open timeout, shutdown | APP-01 | done |
+| App host | Settings gate, auto-connect, endpoint, startup, shutdown | APP-02 | done |
 | Notifications | One balloon on connect, one on first loss | CORE-06 | done |
 | Diagnostics ring | 500 entries, timestamped, copyable report | CORE-07 | done |
 | Redaction | Device IDs and user paths in the copyable report | APP-04 | pending |
@@ -82,6 +83,11 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 - After `OpenAsync` succeeds, the worker also checks the current Windows state.
   A session that reports success but is already closed is treated as closed
   during open, which is stricter than relying only on a queued event.
+- The app host is synchronous and poll-based: the UI calls `poll` each frame for
+  worker events. Settings mutations and the saved-source auto-connect remain
+  serialized, but no WPF dispatcher is involved.
+- A failure to start the diagnostic file sink is logged and the app continues
+  with the in-memory report; the upstream constructor would fail startup.
 
 ## Known unresolved items
 

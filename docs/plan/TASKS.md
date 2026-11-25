@@ -15,8 +15,8 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
   the real integration checks pass on this machine, but the M2 gate requires a
   paired phone to play audio for 30 minutes. See `docs/HARDWARE-TESTS.md`.
 - M3 and later: pending.
-  - APP-01 (worker actor) is done; the rest of M3 (APP-02) and the hardware
-    matrix are pending.
+  - APP-01 (worker actor) and APP-02 (app host) are done; the UI, tray wiring,
+    diagnostics panel, and M3 hardware matrix are pending.
 
 ## Foundations (M0)
 
@@ -242,8 +242,17 @@ hardware or interactive validation; see `docs/HARDWARE-TESTS.md`.
   stops the watchers, closes the connection, publishes Disabled, and the handle
   waits with a timeout. A source watcher failure logs and continues instead of
   aborting startup; this is recorded in the parity notes.
-- [ ] **APP-02** App host composition and serialized settings mutations.
-  Depends on APP-01.
+- [x] **APP-02** App host composition and serialized settings mutations.
+  Depends on APP-01. Owner: agent. Evidence: `a2dp-app/src/app_host.rs`, 4 host
+  tests. The host owns the worker handle, settings store, diagnostic file sink,
+  endpoint, startup state, devices, and snapshot. It loads settings, logs the
+  app version, resolves the endpoint and startup value, starts the worker, and
+  polls worker events. Settings mutations go through a gate, update the
+  in-memory value, and persist before the worker command. Auto-connect uses the
+  saved target and a guard that stays set through Enabling/Connecting. The host
+  also provides reconnect, endpoint refresh, the Start with Windows toggle with
+  localized messages, and timed shutdown. A mock-platform test loads a saved
+  target, emits the source, and reaches Connected.
 - [ ] **APP-03** egui shell: status, source, output, preferences. Depends on
   APP-01.
 - [ ] **APP-04** Diagnostics panel and copyable report. Depends on APP-03 and

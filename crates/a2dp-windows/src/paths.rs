@@ -63,7 +63,11 @@ impl AppPaths {
         std::fs::create_dir_all(&self.log_directory)
     }
 
-    fn from_root(root: PathBuf) -> Self {
+    /// Creates the path layout under an explicit root.
+    ///
+    /// [`Self::resolve`] uses this for `%LOCALAPPDATA%`; tests and a future
+    /// portable layout can supply their own root.
+    pub fn from_root(root: PathBuf) -> Self {
         let log_directory = root.join(LOG_DIRECTORY);
         Self {
             settings: root.join(SETTINGS_FILE),
