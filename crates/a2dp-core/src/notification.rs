@@ -5,9 +5,9 @@
 //! announced once per outage so the bounded backoff does not produce one
 //! balloon per attempt.
 //!
-//! The upstream class guards its state with a lock. In this port the worker owns
-//! the policy and publishes [`TrayNotification`] values, so the methods take
-//! `&mut self` (ADR-0007).
+//! The upstream class guards its state with a lock. In this port the UI thread
+//! owns the policy and evaluates each snapshot; the methods take `&mut self`
+//! (ADR-0007).
 
 use crate::state::ConnectionState;
 

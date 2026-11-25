@@ -12,10 +12,11 @@ The upstream .NET project is the behavioral reference, not a runtime dependency.
 > licensing, and architecture records exist. The core domain, Windows platform
 > layer, worker actor, and app host are implemented, and the egui window shows
 > status, source selection, connect/reconnect, output, startup, and diagnostics.
-> The diagnostics report is copyable and redacted. Tray/close-to-hide, locale
-> selection, and the palette remain; the M2 audio smoke test still needs a
-> paired phone. Do not expect a finished product until those tasks and the
-> hardware tests are complete.
+> The diagnostics report is copyable and redacted. The tray shows the status and
+> balloons, closing hides to the tray, and a second launch raises the window.
+> Locale selection and the Windows theme palette remain; the M2 audio smoke test
+> still needs a paired phone. Do not expect a finished product until those
+> tasks and the hardware tests are complete.
 
 ## Scope
 

@@ -15,9 +15,10 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
   the real integration checks pass on this machine, but the M2 gate requires a
   paired phone to play audio for 30 minutes. See `docs/HARDWARE-TESTS.md`.
 - M3 and later: pending.
-  - APP-01 (worker actor), APP-02 (app host), APP-03 (egui shell), and APP-04
-    (diagnostics copy) are done; APP-05 (tray/close-to-hide), APP-06
-    (i18n/theme), and the M3 hardware matrix are pending.
+  - APP-01 (worker actor), APP-02 (app host), APP-03 (egui shell), APP-04
+    (diagnostics copy), and APP-05 (tray/close-to-hide) are done; APP-06
+    (i18n/theme), the manual tray checklist, and the M3 hardware matrix are
+    pending.
 
 ## Foundations (M0)
 
@@ -275,7 +276,18 @@ hardware or interactive validation; see `docs/HARDWARE-TESTS.md`.
   raw log on disk remains unredacted per ADR-0006. The diagnostics expander has
   a Copy diagnostics button using the egui clipboard and shows Copied. The host
   test emits a real-shaped device ID and confirms it is absent from the report.
-- [ ] **APP-05** Tray integration and balloons. Depends on APP-01 and WIN-09.
+- [x] **APP-05** Tray integration and balloons. Depends on APP-01 and WIN-09.
+  Owner: agent. Evidence: `a2dp-app/src/ui/mod.rs` and the real smoke test. The
+  app creates the tray with localized labels and an initial status, updates the
+  tooltip/header/startup check from the host, and shows one balloon per
+  connection or outage through `NotificationPolicy`. Tray events Open,
+  Reconnect, ToggleStartup, and Exit are wired; startup failures show a warning
+  balloon. Closing the window hides it when the tray exists; a second launch and
+  the tray Open item raise it. `--background` starts hidden. If the tray cannot
+  be created or its icon fails, the window stays visible and closing exits. The
+  smoke test sent `WM_CLOSE`, confirmed the window was hidden and the process
+  alive, then launched a second instance and confirmed the window was visible
+  again. Tray menu/balloon clicks remain in the manual M5 checklist.
 - [ ] **APP-06** i18n wiring and theme palette. Depends on APP-03, CORE-08, and
   WIN-06.
 

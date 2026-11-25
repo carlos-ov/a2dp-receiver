@@ -68,6 +68,17 @@ fn main() {
         }
     };
 
+    let (show_sender, show_receiver) = crossbeam_channel::unbounded();
+    let show_watcher = match a2dp_windows::watch_show(show_sender) {
+        Ok(watcher) => Some(watcher),
+        Err(error) => {
+            host.diagnostics()
+                .add(format!("Could not watch the show event: {error}"));
+            None
+        }
+    };
+    let start_hidden = std::env::args().any(|arg| arg.eq_ignore_ascii_case("--background"));
+
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_inner_size(INITIAL_SIZE)
@@ -78,8 +89,18 @@ fn main() {
     let result = eframe::run_native(
         "A2DP Receiver",
         options,
-        Box::new(move |cc| Ok(Box::new(ReceiverApp::new(cc, host, strings)))),
+        Box::new(move |cc| {
+            Ok(Box::new(ReceiverApp::new(
+                cc,
+                host,
+                strings,
+                show_receiver,
+                start_hidden,
+            )))
+        }),
     );
+
+    drop(show_watcher);
 
     if let Err(error) = result {
         show_error(

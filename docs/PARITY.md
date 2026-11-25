@@ -31,7 +31,8 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Theme | `AppsUseLightTheme`, default light, live switch | WIN-06 | done |
 | Single instance | Named mutex plus show event | WIN-07 | done |
 | Power resume | Reconnect after resume | WIN-08 | done |
-| Tray | Icon, menu, tooltip, 5 s balloons, 63-char tooltip | WIN-09, APP-05 | in progress |
+| Tray | Icon, menu, tooltip, 5 s balloons, 63-char tooltip | WIN-09, APP-05 | done |
+| Close to tray | Window close hides; tray/second launch raises | APP-05 | done |
 | Paths | `%LOCALAPPDATA%\A2DPReceiver` | WIN-10 | done |
 | Minimum OS | Windows 11 build 22000 runtime gate plus manifest | WIN-11 | done |
 | Window | Status, source, connect/reconnect, output, preferences | APP-03 | done |
@@ -94,8 +95,9 @@ cite the upstream file or test it reproduces. Differences require an ADR.
   feature. See ADR-0009. The UI uses only stable APIs.
 - The minimum window width/height is 600x480, the larger value from the upstream
   test matrix; the XAML value is 560x420.
-- Closing the window exits until APP-05 adds the tray and intercepts the close
-  to hide.
+- Closing the window hides it only when the tray exists. If the tray cannot be
+  created, the window stays visible and closing exits, so the user is never left
+  with an unreachable hidden process.
 
 ## Known unresolved items
 

@@ -1,17 +1,24 @@
-//! The egui application window.
+//! The egui application window and tray integration.
 //!
-//! APP-03 shell: status, source selection, connect/reconnect, default output,
-//! Start with Windows, and the diagnostics expander. The tray, close-to-hide,
-//! and balloon wiring arrive in APP-05; the palette and locale selection arrive
-//! in APP-06.
+//! The window shows status, source selection, connect/reconnect, the default
+//! output, Start with Windows, and the diagnostics expander. Closing the window
+//! hides it to the tray; the tray Open item, a balloon click, and the
+//! single-instance show event raise it again. The tray Exit item terminates the
+//! application. When the tray cannot be created, the window stays visible and
+//! closing it exits normally.
 //!
-//! The UI never blocks on WinRT. It polls [`AppHost`] each frame and sends
-//! commands; the worker performs the long operations.
+//! The window never blocks on WinRT. `logic` polls the host and tray even while
+//! the window is hidden, so balloons and the show event still work.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use a2dp_core::{ConnectionState, ConnectionTone, UiKey, UiStrings};
+use a2dp_core::{
+    ConnectionSnapshot, ConnectionState, ConnectionTone, FormatArg, NotificationPolicy,
+    TrayNotification, UiKey, UiStrings,
+};
+use a2dp_windows::{BalloonKind, Tray, TrayEvent, TrayLabels, TrayStatus};
+use crossbeam_channel::Receiver;
 use eframe::egui;
 use eframe::egui::{Color32, RichText};
 
@@ -32,36 +39,253 @@ pub struct ReceiverApp {
     strings: Arc<UiStrings>,
     selected_id: Option<String>,
     message: Option<(String, bool)>,
+    tray: Option<Tray>,
+    tray_events: Receiver<TrayEvent>,
+    show_events: Receiver<()>,
+    notification_policy: NotificationPolicy,
+    last_tray_status: Option<TrayStatus>,
+    hidden: bool,
+    exiting: bool,
 }
 
 impl ReceiverApp {
-    /// Creates the window state.
-    pub fn new(_cc: &eframe::CreationContext<'_>, host: AppHost, strings: Arc<UiStrings>) -> Self {
+    /// Creates the window state, the tray, and the initial visibility.
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        host: AppHost,
+        strings: Arc<UiStrings>,
+        show_events: Receiver<()>,
+        start_hidden: bool,
+    ) -> Self {
+        let labels = tray_labels(strings.as_ref());
+        let status = tray_status(&host, strings.as_ref());
+
+        // Bridges wake egui when a tray or show event arrives, including while
+        // the window is hidden and no regular frame is running.
+        let (tray_sender, raw_tray_events) = crossbeam_channel::unbounded();
+        let (tray_event_sender, tray_events) = crossbeam_channel::unbounded();
+        let tray_ctx = cc.egui_ctx.clone();
+        let _ = std::thread::Builder::new()
+            .name("a2dp-tray-bridge".to_owned())
+            .spawn(move || {
+                while let Ok(event) = raw_tray_events.recv() {
+                    if tray_event_sender.send(event).is_err() {
+                        break;
+                    }
+                    tray_ctx.request_repaint();
+                }
+            });
+
+        let (show_event_sender, forwarded_show_events) = crossbeam_channel::unbounded();
+        let show_ctx = cc.egui_ctx.clone();
+        let _ = std::thread::Builder::new()
+            .name("a2dp-show-bridge".to_owned())
+            .spawn(move || {
+                while show_events.recv().is_ok() {
+                    if show_event_sender.send(()).is_err() {
+                        break;
+                    }
+                    show_ctx.request_repaint();
+                }
+            });
+
+        let (tray, message, hidden) = match Tray::start(labels, status.clone(), tray_sender) {
+            Ok(tray) => {
+                host.diagnostics()
+                    .add("Tray window created; adding the icon.");
+                (Some(tray), None, start_hidden)
+            }
+            Err(error) => {
+                host.diagnostics()
+                    .add(format!("Could not create the tray icon: {error}"));
+                (
+                    None,
+                    Some((
+                        "The tray icon is unavailable; closing the window will exit.".to_owned(),
+                        true,
+                    )),
+                    false,
+                )
+            }
+        };
+
+        if hidden {
+            cc.egui_ctx
+                .send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            cc.egui_ctx
+                .request_repaint_after(Duration::from_millis(100));
+        }
+
         let selected_id = host.settings().target_device_id.clone();
         Self {
             host: Some(host),
             strings,
             selected_id,
-            message: None,
+            message,
+            tray,
+            tray_events,
+            show_events: forwarded_show_events,
+            notification_policy: NotificationPolicy::new(),
+            last_tray_status: Some(status),
+            hidden,
+            exiting: false,
+        }
+    }
+
+    fn poll_events(&mut self, ctx: &egui::Context) {
+        let mut notifications = Vec::new();
+        if let Some(host) = self.host.as_mut() {
+            for event in host.poll() {
+                match event {
+                    HostEvent::StateChanged(snapshot) => {
+                        let notification = self.notification_policy.evaluate(snapshot.state);
+                        notifications.push((snapshot, notification));
+                    }
+                    HostEvent::DevicesChanged(_) => {}
+                    HostEvent::WorkerStopped => {
+                        self.message = Some(("The Bluetooth worker stopped.".to_owned(), true));
+                    }
+                }
+            }
+        }
+
+        for (snapshot, notification) in notifications {
+            match notification {
+                TrayNotification::Connected => {
+                    self.show_balloon(&snapshot, UiKey::NotifyConnected, BalloonKind::Info);
+                }
+                TrayNotification::ConnectionLost => {
+                    self.show_balloon(&snapshot, UiKey::NotifyConnectionLost, BalloonKind::Warning);
+                }
+                TrayNotification::None => {}
+            }
+        }
+
+        self.process_tray_events(ctx);
+        self.process_show_events(ctx);
+        self.sync_tray_status();
+    }
+
+    fn process_tray_events(&mut self, ctx: &egui::Context) {
+        while let Ok(event) = self.tray_events.try_recv() {
+            match event {
+                TrayEvent::Open => self.show_window(ctx),
+                TrayEvent::Reconnect => {
+                    let error = self.host.as_mut().and_then(|host| host.reconnect().err());
+                    if let Some(error) = error {
+                        let message = error.to_string();
+                        self.show_tray_warning(UiKey::Reconnect, &message);
+                        self.message = Some((message, true));
+                    }
+                }
+                TrayEvent::ToggleStartup => {
+                    let change = self.host.as_mut().map(|host| {
+                        let requested = !host.startup_enabled();
+                        (requested, host.set_start_with_windows(requested))
+                    });
+                    if let Some((requested, change)) = change
+                        && change.enabled != requested
+                    {
+                        let message = change.message;
+                        self.show_tray_warning(UiKey::StartupTitle, &message);
+                        self.message = Some((message, true));
+                    }
+                }
+                TrayEvent::Exit => {
+                    self.exiting = true;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+                TrayEvent::CreationFailed(error) => {
+                    self.tray = None;
+                    if let Some(host) = self.host.as_ref() {
+                        host.diagnostics()
+                            .add(format!("Tray icon creation failed: {error}"));
+                    }
+                    self.message = Some((
+                        "The tray icon could not be created; closing the window will exit."
+                            .to_owned(),
+                        true,
+                    ));
+                    self.show_window(ctx);
+                }
+            }
+        }
+    }
+
+    fn process_show_events(&mut self, ctx: &egui::Context) {
+        while self.show_events.try_recv().is_ok() {
+            self.show_window(ctx);
+        }
+    }
+
+    fn show_window(&mut self, ctx: &egui::Context) {
+        self.hidden = false;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        ctx.request_repaint();
+    }
+
+    fn handle_close_request(&mut self, ctx: &egui::Context) {
+        if !ctx.input(|input| input.viewport().close_requested()) {
+            return;
+        }
+        if self.exiting || self.tray.is_none() {
+            return;
+        }
+
+        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        self.hidden = true;
+        ctx.request_repaint();
+    }
+
+    fn show_balloon(&self, snapshot: &ConnectionSnapshot, key: UiKey, kind: BalloonKind) {
+        let Some(tray) = self.tray.as_ref() else {
+            return;
+        };
+        let name = self
+            .host
+            .as_ref()
+            .and_then(|host| host.settings().target_device_name.as_deref())
+            .unwrap_or_default();
+        let text = self
+            .strings
+            .format(key, &[FormatArg::Text(name)])
+            .unwrap_or_else(|_| self.strings.get(key).to_owned());
+        let title = state_label(self.strings.as_ref(), snapshot.state);
+        tray.show_balloon(title, text, kind);
+    }
+
+    fn show_tray_warning(&self, title_key: UiKey, text: &str) {
+        let Some(tray) = self.tray.as_ref() else {
+            return;
+        };
+        let title = self.strings.get(title_key).to_owned();
+        tray.show_balloon(title, text, BalloonKind::Warning);
+    }
+
+    fn sync_tray_status(&mut self) {
+        let (Some(host), Some(tray)) = (self.host.as_ref(), self.tray.as_ref()) else {
+            return;
+        };
+        let status = tray_status(host, self.strings.as_ref());
+        if self.last_tray_status.as_ref() != Some(&status) {
+            tray.set_status(status.clone());
+            self.last_tray_status = Some(status);
         }
     }
 }
 
 impl eframe::App for ReceiverApp {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_events(ctx);
+        self.handle_close_request(ctx);
+        // Keep polling while hidden so tray and show events still work.
+        ctx.request_repaint_after(Duration::from_millis(100));
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        // Poll worker events at a bounded rate so the UI stays responsive without
-        // a busy loop. The worker itself is event-driven.
-        ui.ctx().request_repaint_after(Duration::from_millis(100));
-
-        let mut message = self.message.clone();
-        if let Some(host) = self.host.as_mut() {
-            for event in host.poll() {
-                if matches!(event, HostEvent::WorkerStopped) {
-                    message = Some(("The Bluetooth worker stopped.".to_owned(), true));
-                }
-            }
-        }
-
         let Some(host) = self.host.as_mut() else {
             egui::CentralPanel::default().show(ui, |ui| {
                 ui.label("Shutting down...");
@@ -71,7 +295,7 @@ impl eframe::App for ReceiverApp {
 
         let strings = self.strings.clone();
         let mut selected_id = self.selected_id.clone();
-        let mut next_message = message.clone();
+        let mut next_message = self.message.clone();
 
         egui::CentralPanel::default().show(ui, |ui| {
             if let Some((text, warning)) = next_message.clone() {
@@ -149,6 +373,12 @@ impl eframe::App for ReceiverApp {
                     && let Err(error) = host.reconnect()
                 {
                     next_message = Some((error.to_string(), true));
+                }
+
+                if ui.button(strings.get(UiKey::HideToTray)).clicked() && self.tray.is_some() {
+                    ui.ctx()
+                        .send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                    self.hidden = true;
                 }
             });
 
@@ -230,8 +460,7 @@ fn copied_color() -> Color32 {
     Color32::from_rgb(52, 168, 83)
 }
 
-/// The state label for the tray and window status. Kept here so APP-05 can
-/// reuse the same mapping without duplicating the match.
+/// The state label for the tray and window status.
 pub fn state_label(strings: &UiStrings, state: ConnectionState) -> String {
     let key = match state {
         ConnectionState::Connected => UiKey::Connected,
@@ -243,9 +472,45 @@ pub fn state_label(strings: &UiStrings, state: ConnectionState) -> String {
     strings.get(key).to_owned()
 }
 
+fn tray_labels(strings: &UiStrings) -> TrayLabels {
+    TrayLabels {
+        open: strings.get(UiKey::Open).to_owned(),
+        reconnect: strings.get(UiKey::Reconnect).to_owned(),
+        start_with_windows: strings.get(UiKey::StartWithWindows).to_owned(),
+        exit: strings.get(UiKey::Exit).to_owned(),
+    }
+}
+
+fn tray_status(host: &AppHost, strings: &UiStrings) -> TrayStatus {
+    TrayStatus {
+        tooltip: tooltip_for(strings, host.state().state),
+        device_header: device_header_for(strings, host.settings().target_device_name.as_deref()),
+        startup_enabled: host.startup_enabled(),
+    }
+}
+
+fn tooltip_for(strings: &UiStrings, state: ConnectionState) -> String {
+    let label = state_label(strings, state);
+    strings
+        .format(UiKey::TrayTooltipFormat, &[FormatArg::Text(&label)])
+        .unwrap_or_else(|_| format!("A2DP Receiver - {label}"))
+}
+
+fn device_header_for(strings: &UiStrings, name: Option<&str>) -> String {
+    name.filter(|name| !name.trim().is_empty())
+        .and_then(|name| {
+            strings
+                .format(UiKey::TrayDeviceHeader, &[FormatArg::Text(name)])
+                .ok()
+        })
+        .unwrap_or_else(|| strings.get(UiKey::TrayNoDevice).to_owned())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{INITIAL_SIZE, MINIMUM_SIZE, state_label};
+    use super::{
+        INITIAL_SIZE, MINIMUM_SIZE, device_header_for, state_label, tooltip_for, tray_labels,
+    };
     use a2dp_core::{ConnectionState, UiStrings};
 
     #[test]
@@ -260,5 +525,45 @@ mod tests {
         for state in ConnectionState::ALL {
             assert!(!state_label(&strings, state).is_empty(), "{state:?}");
         }
+    }
+
+    #[test]
+    fn the_tray_tooltip_uses_the_product_name_and_state() {
+        let strings = UiStrings::english().expect("embedded English catalog");
+
+        assert_eq!(
+            tooltip_for(&strings, ConnectionState::Connected),
+            "A2DP Receiver - Connected"
+        );
+        assert_eq!(
+            tooltip_for(&strings, ConnectionState::WaitingForDevice),
+            "A2DP Receiver - Waiting for the device"
+        );
+    }
+
+    #[test]
+    fn the_tray_header_uses_the_saved_name_or_the_no_device_text() {
+        let strings = UiStrings::english().expect("embedded English catalog");
+
+        assert_eq!(
+            device_header_for(&strings, Some("Pixel 9")),
+            "Source: Pixel 9"
+        );
+        assert_eq!(device_header_for(&strings, None), "No source selected");
+        assert_eq!(
+            device_header_for(&strings, Some("   ")),
+            "No source selected"
+        );
+    }
+
+    #[test]
+    fn the_tray_labels_are_localized() {
+        let strings = UiStrings::english().expect("embedded English catalog");
+        let labels = tray_labels(&strings);
+
+        assert_eq!(labels.open, "Open");
+        assert_eq!(labels.reconnect, "Reconnect");
+        assert_eq!(labels.exit, "Exit");
+        assert!(!labels.start_with_windows.is_empty());
     }
 }

@@ -72,6 +72,8 @@ the console excerpt to the signed hardware note.
 - One balloon per outage, not one per retry.
 - Tooltip follows state and is at most 63 characters.
 - Closing the window hides it; exit from the tray terminates cleanly.
+- A second launch raises the hidden window; `--background` starts hidden.
+- With the tray unavailable, closing the window exits instead of hiding.
 - Window minimum size is usable at 100%, 150%, and 200% DPI.
 - Over RDP without a GPU, the window remains responsive.
 - English, pt-BR, and pt-PT render; an unsupported locale falls back to English.
