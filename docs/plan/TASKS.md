@@ -71,8 +71,18 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
   offsets, the ring capacity and CRLF report format, and the per-add event
   behavior. The file sink covers 2 MiB rotation, previous-file replacement,
   flush-on-drop, bounded non-blocking subscriptions, and swallowed I/O errors.
-- [ ] **CORE-08** i18n loader, locale files, and fallback tests. Depends on
-  FND-01.
+- [x] **CORE-08** i18n loader, locale files, and fallback tests. Depends on
+  FND-01. Owner: agent. Evidence: `a2dp-core/src/i18n.rs`,
+  `a2dp-core/locales/en.json`, and `a2dp-core/locales/pt.json`, 22 passing i18n
+  tests. The catalogs are embedded, share the upstream neutral `pt` resource for
+  `pt-BR` and `pt-PT`, and fall back from the selected catalog to English and
+  then to the key name. `UiStrings` implements `StateMessages`, so the state
+  machine uses the selected language without a global culture. A differential
+  harness compared all 39 keys in `en-US`, `pt-BR`, `pt-PT`, and `fr-FR` plus
+  `ConnectionLost` formatting for 14 delays against the upstream `.NET`
+  `ResourceManager` and produced 212 identical lines. The only intentional value
+  change is the `TrayTooltipFormat` brand. Update-checker strings are omitted by
+  ADR-0005.
 - [ ] **CORE-09** Device record and sorting. Depends on FND-01.
 
 All CORE tasks require `cargo test -p a2dp-core` to pass locally on Windows,

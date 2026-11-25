@@ -11,6 +11,7 @@
 
 pub mod diagnostics;
 pub mod health;
+pub mod i18n;
 pub mod log_file;
 pub mod notification;
 pub mod reconnect;
@@ -23,6 +24,7 @@ pub use diagnostics::{
     DiagnosticsReport, DiagnosticsSink, DiagnosticsSubscription, SystemClock, format_timestamp,
 };
 pub use health::{ConnectionHealthPolicy, DEFAULT_STRIKES_REQUIRED, HealthError};
+pub use i18n::{FormatArg, FormatError, I18nError, Locale, UiKey, UiStrings};
 pub use log_file::{CURRENT_LOG_FILE, DiagnosticFileSink, MAXIMUM_LOG_BYTES, PREVIOUS_LOG_FILE};
 pub use notification::{NotificationPolicy, TrayNotification};
 pub use reconnect::{DEFAULT_DELAYS, ReconnectError, ReconnectPolicy};

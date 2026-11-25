@@ -19,7 +19,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Diagnostics ring | 500 entries, timestamped, copyable report | CORE-07 | done |
 | Redaction | Device IDs and user paths in the copyable report | APP-04 | pending |
 | Log file | 2 MiB rotation, bounded writer | CORE-07 | done |
-| i18n | English, pt-BR, pt-PT, English fallback | CORE-08 | pending |
+| i18n | English, neutral `pt` shared by pt-BR/pt-PT, English fallback | CORE-08 | done |
 | Source enumeration | Paired A2DP sources via DeviceWatcher | WIN-02 | pending |
 | Connection lifecycle | Start/Open/Close, state events, stale-event guard | WIN-03 | pending |
 | Open timeout | Abandon a stuck `OpenAsync`, never reuse it | WIN-03, APP-01 | pending |
@@ -46,8 +46,11 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 - No automatic import of upstream settings in v1.
 - State snapshots are returned and published through channels instead of a
   `Changed` event fired while holding a lock.
-- The selected locale is injected through `StateMessages`; there is no global
-  `CurrentUICulture` mutation.
+- The selected locale is injected through `UiStrings` and `StateMessages`; there
+  is no global `CurrentUICulture` mutation. The upstream neutral `pt` resource is
+  shared by pt-BR and pt-PT, and unsupported languages fall back to English.
+- Update-checker strings are not ported; the catalogs contain only strings the
+  application still uses. The tray tooltip uses the new product name.
 - Diagnostics events are bounded subscriptions. A slow subscriber drops entries
   instead of blocking the Bluetooth worker; the ring buffer keeps them.
 
