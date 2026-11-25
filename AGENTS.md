@@ -13,8 +13,9 @@
 > gate, and the application manifest. The worker actor, app host, and egui window
 > are implemented; the app host loads settings, owns the diagnostic file sink,
 > coordinates auto-connect, and the window provides status, source selection,
-> output refresh, startup, and diagnostics. Tray/close-to-hide, diagnostics copy,
-> locale selection, and the palette are not implemented yet.
+> output refresh, startup, and diagnostics. The diagnostics report is copyable
+> and redacts device IDs and user-profile paths. Tray/close-to-hide, locale
+> selection, and the palette are not implemented yet.
 >
 > This repository is the Rust implementation. The upstream .NET repository at
 > `../bluetooth-audio-receiver` is the behavioral oracle. Do not modify it from

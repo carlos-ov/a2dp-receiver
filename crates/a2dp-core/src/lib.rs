@@ -16,6 +16,7 @@ pub mod i18n;
 pub mod log_file;
 pub mod notification;
 pub mod reconnect;
+pub mod redact;
 pub mod settings;
 pub mod state;
 pub mod version;
@@ -30,6 +31,7 @@ pub use i18n::{FormatArg, FormatError, I18nError, Locale, UiKey, UiStrings};
 pub use log_file::{CURRENT_LOG_FILE, DiagnosticFileSink, MAXIMUM_LOG_BYTES, PREVIOUS_LOG_FILE};
 pub use notification::{NotificationPolicy, TrayNotification};
 pub use reconnect::{DEFAULT_DELAYS, ReconnectError, ReconnectPolicy};
+pub use redact::redact;
 pub use settings::{AppSettings, SettingsError, SettingsStore};
 pub use state::{
     ConnectionSnapshot, ConnectionState, ConnectionStateMachine, ConnectionTone,

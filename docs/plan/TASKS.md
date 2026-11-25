@@ -15,9 +15,9 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
   the real integration checks pass on this machine, but the M2 gate requires a
   paired phone to play audio for 30 minutes. See `docs/HARDWARE-TESTS.md`.
 - M3 and later: pending.
-  - APP-01 (worker actor), APP-02 (app host), and APP-03 (egui shell) are done;
-    APP-04 (diagnostics copy), APP-05 (tray/close-to-hide), APP-06 (i18n/theme),
-    and the M3 hardware matrix are pending.
+  - APP-01 (worker actor), APP-02 (app host), APP-03 (egui shell), and APP-04
+    (diagnostics copy) are done; APP-05 (tray/close-to-hide), APP-06
+    (i18n/theme), and the M3 hardware matrix are pending.
 
 ## Foundations (M0)
 
@@ -265,8 +265,16 @@ hardware or interactive validation; see `docs/HARDWARE-TESTS.md`.
   fatal startup errors with a native message box. The release binary launched,
   resolved the real endpoint, and started both watchers on this machine.
   Close-to-hide and the tray are APP-05; the palette and locale are APP-06.
-- [ ] **APP-04** Diagnostics panel and copyable report. Depends on APP-03 and
-  CORE-07.
+- [x] **APP-04** Diagnostics panel and copyable report. Depends on APP-03 and
+  CORE-07. Owner: agent. Evidence: `a2dp-core/src/redact.rs` (13 tests) and the
+  `AppHost::diagnostics_report` host test. The report includes the app version,
+  real Windows version, connection state, retry attempt, the last ten
+  transitions, and the log. `redact` replaces `\\?\...` device paths with a
+  stable `<device:xxxxxxxx>` token and hides `X:\Users\<name>` /
+  `X:\Documents and Settings\<name>` segments; unknown text is unchanged. The
+  raw log on disk remains unredacted per ADR-0006. The diagnostics expander has
+  a Copy diagnostics button using the egui clipboard and shows Copied. The host
+  test emits a real-shaped device ID and confirms it is absent from the report.
 - [ ] **APP-05** Tray integration and balloons. Depends on APP-01 and WIN-09.
 - [ ] **APP-06** i18n wiring and theme palette. Depends on APP-03, CORE-08, and
   WIN-06.

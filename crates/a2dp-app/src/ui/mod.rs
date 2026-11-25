@@ -31,7 +31,7 @@ pub struct ReceiverApp {
     host: Option<AppHost>,
     strings: Arc<UiStrings>,
     selected_id: Option<String>,
-    message: Option<String>,
+    message: Option<(String, bool)>,
 }
 
 impl ReceiverApp {
@@ -57,7 +57,7 @@ impl eframe::App for ReceiverApp {
         if let Some(host) = self.host.as_mut() {
             for event in host.poll() {
                 if matches!(event, HostEvent::WorkerStopped) {
-                    message = Some("The Bluetooth worker stopped.".to_owned());
+                    message = Some(("The Bluetooth worker stopped.".to_owned(), true));
                 }
             }
         }
@@ -74,10 +74,17 @@ impl eframe::App for ReceiverApp {
         let mut next_message = message.clone();
 
         egui::CentralPanel::default().show(ui, |ui| {
-            if let Some(text) = next_message.clone() {
+            if let Some((text, warning)) = next_message.clone() {
                 let mut dismiss = false;
                 ui.horizontal(|ui| {
-                    ui.colored_label(warning_color(), &text);
+                    ui.colored_label(
+                        if warning {
+                            warning_color()
+                        } else {
+                            copied_color()
+                        },
+                        &text,
+                    );
                     if ui.button("×").clicked() {
                         dismiss = true;
                     }
@@ -134,14 +141,14 @@ impl eframe::App for ReceiverApp {
                 {
                     match host.select_device(device) {
                         Ok(()) => next_message = None,
-                        Err(error) => next_message = Some(error.to_string()),
+                        Err(error) => next_message = Some((error.to_string(), true)),
                     }
                 }
 
                 if ui.button(strings.get(UiKey::Reconnect)).clicked()
                     && let Err(error) = host.reconnect()
                 {
-                    next_message = Some(error.to_string());
+                    next_message = Some((error.to_string(), true));
                 }
             });
 
@@ -168,7 +175,7 @@ impl eframe::App for ReceiverApp {
             {
                 let change = host.set_start_with_windows(startup);
                 if change.enabled != startup {
-                    next_message = Some(change.message);
+                    next_message = Some((change.message, true));
                 }
             }
 
@@ -176,6 +183,12 @@ impl eframe::App for ReceiverApp {
             egui::CollapsingHeader::new(strings.get(UiKey::Diagnostics))
                 .default_open(false)
                 .show(ui, |ui| {
+                    if ui.button(strings.get(UiKey::CopyDiagnostics)).clicked() {
+                        let report = host.diagnostics_report();
+                        ui.ctx().copy_text(report);
+                        next_message = Some((strings.get(UiKey::Copied).to_owned(), false));
+                    }
+                    ui.add_space(4.0);
                     egui::ScrollArea::vertical()
                         .max_height(220.0)
                         .stick_to_bottom(true)
@@ -211,6 +224,10 @@ fn tone_color(tone: ConnectionTone) -> Color32 {
 
 fn warning_color() -> Color32 {
     Color32::from_rgb(230, 150, 40)
+}
+
+fn copied_color() -> Color32 {
+    Color32::from_rgb(52, 168, 83)
 }
 
 /// The state label for the tray and window status. Kept here so APP-05 can

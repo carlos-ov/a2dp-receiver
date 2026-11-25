@@ -16,6 +16,7 @@
 //! uses a short-lived MTA thread and the worker initializes its own apartment.
 //! The WinRT objects remain owned by the worker thread.
 
+use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -81,6 +82,7 @@ pub struct AppHost {
     startup_enabled: bool,
     devices: Vec<DeviceRecord>,
     state: ConnectionSnapshot,
+    recent_transitions: VecDeque<String>,
     auto_connect_running: bool,
 }
 
@@ -135,6 +137,7 @@ impl AppHost {
             startup_enabled,
             devices: Vec::new(),
             state,
+            recent_transitions: VecDeque::new(),
             auto_connect_running: false,
         })
     }
@@ -155,6 +158,13 @@ impl AppHost {
                         ConnectionState::Enabling | ConnectionState::Connecting
                     ) {
                         self.auto_connect_running = false;
+                    }
+                    self.recent_transitions.push_back(format!(
+                        "{:?} (retry {})",
+                        snapshot.state, snapshot.retry_attempt
+                    ));
+                    if self.recent_transitions.len() > 10 {
+                        self.recent_transitions.pop_front();
                     }
                     self.state = snapshot.clone();
                     events.push(HostEvent::StateChanged(snapshot));
@@ -283,6 +293,38 @@ impl AppHost {
         self.file_sink
             .as_ref()
             .map(DiagnosticFileSink::current_path)
+    }
+
+    /// Builds the redacted report for the diagnostics copy button.
+    ///
+    /// The report includes the app and Windows versions, the current state and
+    /// retry attempt, the recent transitions, and the redacted log. Full device
+    /// IDs and user-profile names are hidden; the raw log on disk is unchanged.
+    pub fn diagnostics_report(&self) -> String {
+        let windows = a2dp_windows::windows_version().map_or_else(
+            |error| format!("unknown ({error})"),
+            |version| version.to_string(),
+        );
+
+        let mut report = String::new();
+        report.push_str("A2DP Receiver diagnostics\r\n");
+        report.push_str(&format!("Version: {}\r\n", a2dp_core::VERSION));
+        report.push_str(&format!("Windows: {windows}\r\n"));
+        report.push_str(&format!(
+            "State: {:?} (retry {})\r\n",
+            self.state.state, self.state.retry_attempt
+        ));
+        report.push_str("Recent transitions:\r\n");
+        if self.recent_transitions.is_empty() {
+            report.push_str("  (none)\r\n");
+        } else {
+            for transition in &self.recent_transitions {
+                report.push_str(&format!("  {transition}\r\n"));
+            }
+        }
+        report.push_str("\r\nLog:\r\n");
+        report.push_str(&self.diagnostics.to_string());
+        a2dp_core::redact(&report)
     }
 
     /// Stops the worker and flushes the log. Returns `false` on timeout.
@@ -588,6 +630,61 @@ mod tests {
         assert_eq!(host.state().state, ConnectionState::Connected);
         assert_eq!(control.creates.load(Ordering::SeqCst), 1);
         assert_eq!(host.settings().target_device_id.as_deref(), Some("id-1"));
+
+        assert!(host.shutdown(Duration::from_secs(2)));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_diagnostics_report_includes_context_and_redacts_device_ids() {
+        let root = temp_root();
+        std::fs::create_dir_all(&root).expect("temp root");
+        let paths = AppPaths::from_root(root.clone());
+        let control = TestControl::new();
+        let mut host = AppHost::start_with_platform(
+            TestPlatform {
+                control: control.clone(),
+            },
+            paths,
+            english(),
+        )
+        .expect("host starts");
+
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline && host.state().state != ConnectionState::WaitingForDevice {
+            let _ = host.poll();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        let device = DeviceRecord::new(
+            r"\\?\BTHENUM#{0000110a-0000-1000-8000-00805f9b34fb}\SNK",
+            "Pixel",
+        );
+        control.emit_source(SourceEvent::Added(device.clone()));
+
+        while Instant::now() < deadline
+            && !host.devices().iter().any(|known| known.id() == device.id())
+        {
+            let _ = host.poll();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        host.select_device(&device).expect("select device");
+        while Instant::now() < deadline && host.state().state != ConnectionState::Connected {
+            let _ = host.poll();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        let report = host.diagnostics_report();
+        assert!(report.contains("A2DP Receiver diagnostics"));
+        assert!(report.contains("Version: "));
+        assert!(report.contains("Windows: "));
+        assert!(report.contains("State: Connected"));
+        assert!(report.contains("Recent transitions:"));
+        assert!(report.contains("Log:"));
+        assert!(report.contains("<device:"));
+        assert!(!report.contains("BTHENUM"));
+        assert!(!report.contains("0000110a"));
 
         assert!(host.shutdown(Duration::from_secs(2)));
         let _ = std::fs::remove_dir_all(root);

@@ -19,7 +19,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | App host | Settings gate, auto-connect, endpoint, startup, shutdown | APP-02 | done |
 | Notifications | One balloon on connect, one on first loss | CORE-06 | done |
 | Diagnostics ring | 500 entries, timestamped, copyable report | CORE-07 | done |
-| Redaction | Device IDs and user paths in the copyable report | APP-04 | pending |
+| Redaction | Device IDs and user paths in the copyable report | APP-04 | done |
 | Log file | 2 MiB rotation, bounded writer | CORE-07 | done |
 | i18n | English, neutral `pt` shared by pt-BR/pt-PT, English fallback | CORE-08 | done |
 | Device list | ID-keyed records, case-insensitive name sort | CORE-09 | done |
@@ -35,7 +35,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Paths | `%LOCALAPPDATA%\A2DPReceiver` | WIN-10 | done |
 | Minimum OS | Windows 11 build 22000 runtime gate plus manifest | WIN-11 | done |
 | Window | Status, source, connect/reconnect, output, preferences | APP-03 | done |
-| Diagnostics panel | Ring report, expander, copyable redacted report | APP-03, APP-04 | in progress |
+| Diagnostics panel | Ring report, expander, copyable redacted report | APP-04 | done |
 | Minimum window size | Upstream discrepancy: 560x420 vs 600x480 | APP-03 | done |
 | Light/dark palette | Upstream tokens, WCAG AA pairs | APP-06 | pending |
 | Logging | Diagnostics plus rotating file | CORE-07 | done |
