@@ -460,7 +460,10 @@ impl<P: Platform> Worker<P> {
         match command {
             Command::Start => self.start(),
             Command::SelectAndConnect(device) => self.select_and_connect(device),
-            Command::Reconnect => self.reconnect(),
+            Command::Reconnect => {
+                self.log("Manual A2DP reconnect requested.");
+                self.reconnect();
+            }
             Command::Shutdown => self.stopping = true,
         }
     }
@@ -605,11 +608,7 @@ impl<P: Platform> Worker<P> {
 
         match outcome {
             OpenOutcome::Opened => {
-                let state = self
-                    .connection
-                    .as_ref()
-                    .and_then(|slot| slot.connection.state());
-                if self.closed_during_open || state == Some(PlaybackState::Closed) {
+                if self.closed_during_open {
                     self.log("The session closed while it was being opened.");
                     self.dispose_connection();
                     self.schedule_reconnect(
@@ -629,13 +628,16 @@ impl<P: Platform> Worker<P> {
                     target.name()
                 ));
             }
-            OpenOutcome::Status(status) => {
+            OpenOutcome::Status {
+                status,
+                extended_error,
+            } => {
+                let reason = match extended_error {
+                    Some(error) => format!("OpenAsync returned {status}: {error}"),
+                    None => format!("OpenAsync returned {status}"),
+                };
                 self.dispose_connection();
-                self.schedule_reconnect(
-                    &target,
-                    generation,
-                    format!("OpenAsync returned {status}"),
-                );
+                self.schedule_reconnect(&target, generation, reason);
             }
             OpenOutcome::Error(error) => {
                 self.log(format!("A2DP error: {error}"));
@@ -1001,6 +1003,7 @@ mod tests {
         endpoint: Arc<Mutex<Option<Sender<EndpointEvent>>>>,
         connection: Arc<Mutex<Option<Sender<ConnectionEvent>>>>,
         opens: Arc<Mutex<VecDeque<OpenOutcome>>>,
+        open_event: Arc<Mutex<Option<ConnectionEvent>>>,
         final_state: Arc<Mutex<PlaybackState>>,
         create_error: Arc<Mutex<Option<String>>>,
         start_error: Arc<Mutex<Option<String>>>,
@@ -1016,6 +1019,7 @@ mod tests {
                 endpoint: Arc::new(Mutex::new(None)),
                 connection: Arc::new(Mutex::new(None)),
                 opens: Arc::new(Mutex::new(VecDeque::new())),
+                open_event: Arc::new(Mutex::new(None)),
                 final_state: Arc::new(Mutex::new(PlaybackState::Opened)),
                 create_error: Arc::new(Mutex::new(None)),
                 start_error: Arc::new(Mutex::new(None)),
@@ -1039,6 +1043,10 @@ mod tests {
 
         fn push_open(&self, outcome: OpenOutcome) {
             self.opens.lock().expect("opens lock").push_back(outcome);
+        }
+
+        fn set_open_event(&self, event: ConnectionEvent) {
+            *self.open_event.lock().expect("open event lock") = Some(event);
         }
 
         fn set_final_state(&self, state: PlaybackState) {
@@ -1127,6 +1135,23 @@ mod tests {
         }
 
         fn open(&mut self, _timeout: Duration) -> OpenOutcome {
+            let event = self
+                .control
+                .open_event
+                .lock()
+                .expect("open event lock")
+                .take();
+            if let Some(event) = event
+                && let Some(sender) = self
+                    .control
+                    .connection
+                    .lock()
+                    .expect("connection lock")
+                    .as_ref()
+            {
+                let _ = sender.send(event);
+            }
+
             self.control
                 .opens
                 .lock()
@@ -1286,7 +1311,7 @@ mod tests {
     #[test]
     fn a_session_that_closes_during_open_is_not_connected() {
         let control = MockControl::new();
-        control.set_final_state(PlaybackState::Closed);
+        control.set_open_event(ConnectionEvent::StateChanged(PlaybackState::Closed));
         control.push_open(OpenOutcome::Opened);
         let (handle, _diagnostics) = start_worker(&control);
 
@@ -1297,6 +1322,25 @@ mod tests {
         recv_state(&handle, ConnectionState::Enabling);
         recv_state(&handle, ConnectionState::Connecting);
         recv_state(&handle, ConnectionState::Recovering);
+        assert!(handle.shutdown(Duration::from_secs(2)));
+    }
+
+    #[test]
+    fn an_opened_result_connects_even_if_the_state_query_is_not_open_yet() {
+        let control = MockControl::new();
+        control.set_final_state(PlaybackState::Closed);
+        control.push_open(OpenOutcome::Opened);
+        let mut slow = config();
+        slow.health_interval = Duration::from_secs(1);
+        let (handle, _diagnostics) = start_worker_with_config(&control, slow);
+
+        handle.send(Command::Start);
+        recv_state(&handle, ConnectionState::WaitingForDevice);
+        handle.send(Command::SelectAndConnect(device("id-1", "Pixel")));
+
+        recv_state(&handle, ConnectionState::Enabling);
+        recv_state(&handle, ConnectionState::Connecting);
+        recv_state(&handle, ConnectionState::Connected);
         assert!(handle.shutdown(Duration::from_secs(2)));
     }
 

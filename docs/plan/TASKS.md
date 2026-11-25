@@ -254,6 +254,11 @@ hardware or interactive validation; see `docs/HARDWARE-TESTS.md`.
   stops the watchers, closes the connection, publishes Disabled, and the handle
   waits with a timeout. A source watcher failure logs and continues instead of
   aborting startup; this is recorded in the parity notes.
+  Follow-up 2026-11-25: accept a successful `OpenAsync` even when the immediate
+  state query is still `Closed` (the event drain still rejects a session that
+  closed during open), log the `ExtendedError` on a non-success status, and run
+  the host auto-connect once so device-list churn cannot reset the backoff.
+  These changes were made after a real connection loop report.
 - [x] **APP-02** App host composition and serialized settings mutations.
   Depends on APP-01. Owner: agent. Evidence: `a2dp-app/src/app_host.rs`, 4 host
   tests. The host owns the worker handle, settings store, diagnostic file sink,

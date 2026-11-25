@@ -33,7 +33,7 @@ use windows::Media::Audio::{
     AudioPlaybackConnection, AudioPlaybackConnectionOpenResult,
     AudioPlaybackConnectionOpenResultStatus, AudioPlaybackConnectionState,
 };
-use windows::core::{HSTRING, IInspectable};
+use windows::core::{Error as WindowsError, HSTRING, IInspectable};
 use windows_future::{IAsyncAction, IAsyncOperation};
 
 use super::com::{ComApartment, ComError, Hresult};
@@ -181,8 +181,14 @@ pub enum ConnectionError {
 pub enum OpenOutcome {
     /// The session is open.
     Opened,
-    /// Windows returned a non-success status.
-    Status(OpenStatus),
+    /// Windows returned a non-success status, with the extended error when one
+    /// was reported.
+    Status {
+        /// The status enum from Windows.
+        status: OpenStatus,
+        /// The `ExtendedError` HRESULT, if it was non-zero.
+        extended_error: Option<Hresult>,
+    },
     /// `OpenAsync` failed before returning a result.
     Error(Hresult),
     /// The call exceeded the timeout; the session is abandoned and the helper
@@ -394,7 +400,15 @@ fn open_on_helper(connection: &AudioPlaybackConnection) -> OpenOutcome {
             if status == OpenStatus::Success {
                 OpenOutcome::Opened
             } else {
-                OpenOutcome::Status(status)
+                let extended_error = result
+                    .ExtendedError()
+                    .ok()
+                    .filter(|code| code.0 != 0)
+                    .map(|code| WindowsError::from_hresult(code).into());
+                OpenOutcome::Status {
+                    status,
+                    extended_error,
+                }
             }
         }
         Err(error) => OpenOutcome::Error(error.into()),

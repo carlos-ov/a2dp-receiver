@@ -86,9 +86,15 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 - A source watcher creation failure is logged and the worker continues, instead
   of aborting startup. Without the list, the user can still reconnect a saved
   source.
-- After `OpenAsync` succeeds, the worker also checks the current Windows state.
-  A session that reports success but is already closed is treated as closed
-  during open, which is stricter than relying only on a queued event.
+- `OpenAsync` success is accepted even if the immediate `State` query is still
+  `Closed`; the drain of `StateChanged` events still marks a session that closed
+  during open as a failure, matching upstream. This avoids discarding a valid
+  asynchronous open before its state event arrives.
+- The host auto-connect runs once per process for the saved source. The worker
+  keeps the target and handles later source re-adds, so device-list churn cannot
+  reset the reconnect backoff. A manual Reconnect still restarts the attempt.
+- A non-success `OpenAsync` status logs the `ExtendedError` HRESULT when Windows
+  provides one.
 - The app host is synchronous and poll-based: the UI calls `poll` each frame for
   worker events. Settings mutations and the saved-source auto-connect remain
   serialized, but no WPF dispatcher is involved.

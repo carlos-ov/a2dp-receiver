@@ -84,6 +84,7 @@ pub struct AppHost {
     state: ConnectionSnapshot,
     recent_transitions: VecDeque<String>,
     auto_connect_running: bool,
+    auto_connect_handled: bool,
 }
 
 impl AppHost {
@@ -139,6 +140,7 @@ impl AppHost {
             state,
             recent_transitions: VecDeque::new(),
             auto_connect_running: false,
+            auto_connect_handled: false,
         })
     }
 
@@ -196,6 +198,11 @@ impl AppHost {
         })?;
 
         self.auto_connect_running = true;
+        self.auto_connect_handled = true;
+        self.diagnostics.add(format!(
+            "A2DP source selected by the user: {}.",
+            device.name()
+        ));
         if !self.worker.send(Command::SelectAndConnect(device.clone())) {
             self.auto_connect_running = false;
             return Err(HostError::WorkerStopped);
@@ -351,6 +358,10 @@ impl AppHost {
     }
 
     fn maybe_auto_connect(&mut self) {
+        if self.auto_connect_handled {
+            return;
+        }
+
         let Some(target) = auto_connect_target(
             &self.settings,
             &self.devices,
@@ -361,6 +372,9 @@ impl AppHost {
         };
 
         self.auto_connect_running = true;
+        self.auto_connect_handled = true;
+        self.diagnostics
+            .add(format!("Automatic A2DP connection for {}.", target.name()));
         if !self.worker.send(Command::SelectAndConnect(target)) {
             self.auto_connect_running = false;
             self.diagnostics
@@ -631,6 +645,13 @@ mod tests {
         assert_eq!(host.state().state, ConnectionState::Connected);
         assert_eq!(control.creates.load(Ordering::SeqCst), 1);
         assert_eq!(host.settings().target_device_id.as_deref(), Some("id-1"));
+
+        // A later device-list change must not reset the worker's backoff with a
+        // second host auto-connect.
+        control.emit_source(SourceEvent::Added(DeviceRecord::new("id-1", "Pixel")));
+        std::thread::sleep(Duration::from_millis(50));
+        let _ = host.poll();
+        assert_eq!(control.creates.load(Ordering::SeqCst), 1);
 
         assert!(host.shutdown(Duration::from_secs(2)));
         let _ = std::fs::remove_dir_all(root);
