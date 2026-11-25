@@ -11,14 +11,19 @@
 
 pub mod diagnostics;
 pub mod health;
+pub mod log_file;
 pub mod notification;
 pub mod reconnect;
 pub mod settings;
 pub mod state;
 pub mod version;
 
-pub use diagnostics::DiagnosticsSink;
+pub use diagnostics::{
+    DEFAULT_CAPACITY, DEFAULT_SUBSCRIPTION_CAPACITY, DiagnosticsClock, DiagnosticsError,
+    DiagnosticsReport, DiagnosticsSink, DiagnosticsSubscription, SystemClock, format_timestamp,
+};
 pub use health::{ConnectionHealthPolicy, DEFAULT_STRIKES_REQUIRED, HealthError};
+pub use log_file::{CURRENT_LOG_FILE, DiagnosticFileSink, MAXIMUM_LOG_BYTES, PREVIOUS_LOG_FILE};
 pub use notification::{NotificationPolicy, TrayNotification};
 pub use reconnect::{DEFAULT_DELAYS, ReconnectError, ReconnectPolicy};
 pub use settings::{AppSettings, SettingsError, SettingsStore};

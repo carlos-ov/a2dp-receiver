@@ -64,8 +64,13 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
   tests. An exhaustive differential harness compared all 46,656 six-observation
   sequences over the six states against upstream `.NET` and produced identical
   balloons.
-- [ ] **CORE-07** Diagnostics ring buffer, report, and file sink. Depends on
-  FND-01.
+- [x] **CORE-07** Diagnostics ring buffer, report, and file sink. Depends on
+  FND-01. Owner: agent. Evidence: `a2dp-core/src/diagnostics.rs` and
+  `a2dp-core/src/log_file.rs`, 32 passing diagnostics tests. A differential
+  harness matched the upstream `.NET` timestamp format for ten dates and
+  offsets, the ring capacity and CRLF report format, and the per-add event
+  behavior. The file sink covers 2 MiB rotation, previous-file replacement,
+  flush-on-drop, bounded non-blocking subscriptions, and swallowed I/O errors.
 - [ ] **CORE-08** i18n loader, locale files, and fallback tests. Depends on
   FND-01.
 - [ ] **CORE-09** Device record and sorting. Depends on FND-01.

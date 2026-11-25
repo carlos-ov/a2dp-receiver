@@ -10,7 +10,8 @@ The upstream .NET project is the behavioral reference, not a runtime dependency.
 
 > **Status: M1 core domain.** The workspace, CI, licensing, and architecture
 > records exist, and the version parser, settings store, connection state
-> machine, and tone map are implemented. There is no working application yet. Do
+> machine, tone map, reconnect/health/notification policies, diagnostics, and
+> rotating file sink are implemented. There is no working application yet. Do
 > not expect audio to play from this repository until M2/M3 are complete and
 > hardware-tested.
 

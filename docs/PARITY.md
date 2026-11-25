@@ -16,8 +16,9 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Health policy | 2 consecutive strikes, reset on a healthy observation | CORE-05 | done |
 | Health watchdog | 10 s interval, kick throttle 2 s | WIN-03 | pending |
 | Notifications | One balloon on connect, one on first loss | CORE-06 | done |
-| Diagnostics | 500 entries, copyable report, redaction | CORE-07 | pending |
-| Log file | 2 MiB rotation, bounded writer | CORE-07 | pending |
+| Diagnostics ring | 500 entries, timestamped, copyable report | CORE-07 | done |
+| Redaction | Device IDs and user paths in the copyable report | APP-04 | pending |
+| Log file | 2 MiB rotation, bounded writer | CORE-07 | done |
 | i18n | English, pt-BR, pt-PT, English fallback | CORE-08 | pending |
 | Source enumeration | Paired A2DP sources via DeviceWatcher | WIN-02 | pending |
 | Connection lifecycle | Start/Open/Close, state events, stale-event guard | WIN-03 | pending |
@@ -32,7 +33,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Window | Status, source, output, preferences, diagnostics | APP-03, APP-04 | pending |
 | Minimum window size | Upstream discrepancy: 560x420 vs 600x480 | APP-03 | pending |
 | Light/dark palette | Upstream tokens, WCAG AA pairs | APP-06 | pending |
-| Logging | Diagnostics plus rotating file | CORE-07 | pending |
+| Logging | Diagnostics plus rotating file | CORE-07 | done |
 | Update checker | Upstream polls GitHub releases | n/a | removed by ADR-0005 |
 | Telemetry | Upstream has none | n/a | none added |
 
@@ -47,6 +48,8 @@ cite the upstream file or test it reproduces. Differences require an ADR.
   `Changed` event fired while holding a lock.
 - The selected locale is injected through `StateMessages`; there is no global
   `CurrentUICulture` mutation.
+- Diagnostics events are bounded subscriptions. A slow subscriber drops entries
+  instead of blocking the Bluetooth worker; the ring buffer keeps them.
 
 ## Known unresolved items
 
