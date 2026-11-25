@@ -7,4 +7,5 @@
 
 pub mod app_host;
 pub mod ui;
+pub mod version_info;
 pub mod worker;

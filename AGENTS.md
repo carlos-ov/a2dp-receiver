@@ -204,8 +204,8 @@ crates/
     src/ui/mod.rs             # egui window
     src/ui/theme.rs           # palette tokens from Light.xaml/Dark.xaml
     src/version_info.rs       # build-time version/commit
-    build.rs                  # manifest, icon, version metadata
-    assets/                   # icon and manifest
+    build.rs                  # manifest, version metadata
+    assets/                   # application manifest
 docs/
   PARITY.md
   HARDWARE-TESTS.md
@@ -298,7 +298,7 @@ intentionally not ported (ADR-0005).
 | `src/BluetoothAudioReceiver.App/Themes/Light.xaml`, `Dark.xaml` | `a2dp-app/src/ui/theme.rs` | Port palette tokens exactly; keep WCAG AA pairs. |
 | `src/BluetoothAudioReceiver.App/Resources/UiStrings.resx`, `pt.resx` | `a2dp-core/locales/en.json`, `pt.json` | Merge Core + App strings; one namespace. |
 | `src/BluetoothAudioReceiver.App/app.manifest` | `a2dp-app/build.rs`, `assets/app.manifest` | `supportedOS`, long path, PerMonitorV2 DPI. |
-| `Assets/AppIcon.ico`, `IconMaster.png` | `a2dp-app/assets/` | MIT; verify no Bluetooth SIG logo (current icon is a generic phone + speaker). |
+| `Assets/AppIcon.ico`, `IconMaster.png` | none | Not copied; the v1 executable and tray use the Windows default icon. A branded icon is deferred. |
 
 ### Build, tests, docs
 
@@ -331,7 +331,7 @@ intentionally not ported (ADR-0005).
 | Theme key | `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, `AppsUseLightTheme` |
 | Settings path | `%LOCALAPPDATA%\A2DPReceiver\settings.json` |
 | Window default | 720 x 640 |
-| Window minimum | **Unresolved:** upstream XAML says 560 x 420; upstream test matrix says 600 x 480. Choose in APP-03 and record the decision. |
+| Window minimum | 600 x 480 (chosen in APP-03; upstream XAML says 560 x 420 and the test matrix says 600 x 480) |
 | Diagnostics extra height | 300 px |
 | Minimum OS | Windows 11, 10.0.22000.0 |
 
@@ -557,8 +557,9 @@ exact retry timings.
   original author.
 - Do not use the original author's name or avatar to endorse this project.
 - Do not copy code from other projects without a compatible license and notice.
-- Use a distinct name, binary, icon, settings path, mutex, event, and startup
-  value (ADR-0004).
+- Use a distinct name, binary, settings path, mutex, event, and startup value
+  (ADR-0004). The v1 icon remains the system default and no image asset is
+  copied.
 - No upstream release URL exists in the application because there is no update
   checker.
 
@@ -576,11 +577,12 @@ included in copies or substantial portions.
 - Upstream-derived code remains MIT. New code may be MIT; this project uses MIT
   for simplicity.
 - A clean-room rewrite could use another license, but copied tests, UI strings,
-  docs, screenshots, or the icon remain MIT and require the notice.
+  docs, or screenshots remain MIT and require the notice. No upstream image
+  asset is copied; the v1 executable uses the system icon.
 - MIT grants copyright permissions, not trademark rights. "Bluetooth" and the
   Bluetooth logo are trademarks of Bluetooth SIG. Use the word descriptively and
   do not use the logo without permission. The upstream icon is a generic phone
-  and speaker, not the Bluetooth logo.
+  and speaker, not the Bluetooth logo, and it is not copied into this project.
 - MIT has no express patent grant. This application does not implement A2DP or
   codecs; Windows does. Review patents separately if codec code is ever added.
 - Dependencies must be permissive (MIT, Apache-2.0, BSD, ISC, Zlib, Unicode).
@@ -596,7 +598,7 @@ included in copies or substantial portions.
 - [x] Add the fork statement to the README.
 - [x] No update checker and no upstream release URL.
 - [x] Distinct product name, binary, and identity paths.
-- [x] Keep the MIT notice on copied tests, strings, docs, and the icon.
+- [x] Keep the MIT notice on copied tests, strings, and docs.
 - [ ] Finalize the third-party license inventory after dependencies are added
   (DOC-03).
 - [ ] Review branding and scope before any distribution is authorized by the
@@ -623,10 +625,10 @@ Assumptions to confirm if they become a problem:
 
 - Languages remain English, pt-BR, and pt-PT with English fallback.
 - The project is a personal/public fork, not a commercial product.
-- The minimum window size is chosen in APP-03; the upstream discrepancy is
-  documented in `docs/PARITY.md`.
-- The icon may be reused under MIT with attribution, or replaced with a new one
-  before 1.0.
+- The minimum window size is 600x480, the larger upstream test-matrix value;
+  the discrepancy is documented in `docs/PARITY.md`.
+- The executable and tray use the Windows default application icon in v1. A
+  distinct branded icon is deferred; no upstream image asset is copied.
 
 ---
 

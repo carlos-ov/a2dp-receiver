@@ -41,6 +41,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Minimum window size | Upstream discrepancy: 560x420 vs 600x480 | APP-03 | done |
 | Light/dark palette | Upstream tokens, WCAG AA pairs | APP-06 | done |
 | Logging | Diagnostics plus rotating file | CORE-07 | done |
+| Build metadata | Version, commit, manifest, VERSIONINFO | REL-01 | done |
 | Update checker | Upstream polls GitHub releases | n/a | removed by ADR-0005 |
 | Telemetry | Upstream has none | n/a | none added |
 
@@ -110,6 +111,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 ## Known unresolved items
 
 - Upstream `MainWindow.xaml` sets a 560x420 minimum while
-  `docs/TEST-MATRIX.md` says 600x480. Choose one in APP-03 and document it.
-- The upstream icon is a generic phone and speaker. Reuse is allowed under MIT
-  with attribution; a distinct icon is preferred for branding.
+  `docs/TEST-MATRIX.md` says 600x480. Resolved in APP-03: the port uses the
+  larger 600x480 minimum.
+- No custom icon is shipped in v1; the executable and tray use the Windows
+  default application icon. A branded icon is a future change.

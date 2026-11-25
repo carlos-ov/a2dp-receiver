@@ -106,7 +106,7 @@ impl AppHost {
                 None
             }
         };
-        diagnostics.add(format!("A2DP Receiver {}", a2dp_core::VERSION));
+        diagnostics.add(crate::version_info::startup_description());
 
         let settings_store = SettingsStore::new(paths.settings.clone(), diagnostics.clone());
         let settings = settings_store.load();
@@ -308,7 +308,8 @@ impl AppHost {
 
         let mut report = String::new();
         report.push_str("A2DP Receiver diagnostics\r\n");
-        report.push_str(&format!("Version: {}\r\n", a2dp_core::VERSION));
+        report.push_str(&format!("Version: {}\r\n", crate::version_info::VERSION));
+        report.push_str(&format!("Commit: {}\r\n", crate::version_info::COMMIT));
         report.push_str(&format!("Windows: {windows}\r\n"));
         report.push_str(&format!(
             "State: {:?} (retry {})\r\n",

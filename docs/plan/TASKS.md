@@ -14,10 +14,15 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
 - M2 WinRT spike: **platform layer done; needs-hw**. WIN-01..11 are complete and
   the real integration checks pass on this machine, but the M2 gate requires a
   paired phone to play audio for 30 minutes. See `docs/HARDWARE-TESTS.md`.
-- M3 and later: pending.
-  - All application tasks APP-01..APP-06 are done. The M3 hardware matrix, M4
-    manual registry/power/log checks, M5 visual/RDP/tray checks, M6 release
-    tasks, and M7 hardening are pending.
+- M3 Actor/worker: **code done; needs-hw**. APP-01/APP-02 are complete; the
+  connect/disconnect/range/toggle hardware matrix is pending.
+- M4 Platform services: **code done; manual checks pending**. WIN-01..11 are
+  complete; registry/startup/power/log checks remain.
+- M5 UI, tray, i18n: **code done; visual checks pending**. APP-03..APP-06 are
+  complete; visual, RDP/no-GPU, and tray-click checks remain.
+- M6 Release engineering: **in progress**. REL-01 is done; REL-02/REL-03 remain,
+  and REL-04 is deferred pending a certificate.
+- M7 Hardening: pending.
 
 ## Foundations (M0)
 
@@ -299,7 +304,16 @@ hardware or interactive validation; see `docs/HARDWARE-TESTS.md`.
 
 ## Release (M6)
 
-- [ ] **REL-01** Build metadata, manifest, and icon. Depends on FND-01.
+- [x] **REL-01** Build metadata, manifest, and icon. Depends on FND-01. Owner:
+  agent. Evidence: `a2dp-app/build.rs`, `a2dp-app/src/version_info.rs`, and
+  `a2dp-app/assets/app.manifest`. `A2DP_VERSION` and `A2DP_COMMIT` are supplied
+  by the environment or derived from the package version and `git rev-parse`;
+  the startup description logs version, commit, architecture, and the real
+  Windows build. `tauri-winres` embeds `FileDescription`, `ProductName`,
+  `FileVersion`, `ProductVersion`, `OriginalFilename`, `LegalCopyright`, and
+  `CompanyName`; Explorer reports them. The manifest remains embedded with
+  `rustc-link-arg-bins`. The user chose the default Windows icon for v1, so no
+  image asset is copied and an icon file is intentionally absent.
 - [ ] **REL-02** Release script, SHA256, and static CRT validation. Depends on
   REL-01.
 - [ ] **REL-03** Local release dry run and distribution notes. Depends on
