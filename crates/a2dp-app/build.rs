@@ -43,7 +43,7 @@ fn main() {
         manifest.display()
     );
 
-    compile_windows_resources(&version);
+    compile_windows_resources(&version, &commit);
 }
 
 /// Reads the short commit SHA from the local repository.
@@ -63,8 +63,9 @@ fn git_commit() -> Option<String> {
 }
 
 #[cfg(windows)]
-fn compile_windows_resources(version: &str) {
+fn compile_windows_resources(version: &str, commit: &str) {
     let mut resource = tauri_winres::WindowsResource::new();
+    resource.set("Comments", &format!("commit {commit}"));
     resource.set("CompanyName", "A2DP Receiver contributors");
     resource.set("FileDescription", "A2DP Receiver");
     resource.set("FileVersion", version);

@@ -42,6 +42,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Light/dark palette | Upstream tokens, WCAG AA pairs | APP-06 | done |
 | Logging | Diagnostics plus rotating file | CORE-07 | done |
 | Build metadata | Version, commit, manifest, VERSIONINFO | REL-01 | done |
+| Release artifacts | Static CRT exe, SHA256, ZIP, no upload | REL-02 | done |
 | Update checker | Upstream polls GitHub releases | n/a | removed by ADR-0005 |
 | Telemetry | Upstream has none | n/a | none added |
 

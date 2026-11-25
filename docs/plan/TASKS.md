@@ -20,8 +20,9 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
   complete; registry/startup/power/log checks remain.
 - M5 UI, tray, i18n: **code done; visual checks pending**. APP-03..APP-06 are
   complete; visual, RDP/no-GPU, and tray-click checks remain.
-- M6 Release engineering: **in progress**. REL-01 is done; REL-02/REL-03 remain,
-  and REL-04 is deferred pending a certificate.
+- M6 Release engineering: **in progress**. REL-01 and REL-02 are done; REL-03
+  (clean-checkout dry run and distribution notes) remains, and REL-04 is
+  deferred pending a certificate.
 - M7 Hardening: pending.
 
 ## Foundations (M0)
@@ -314,8 +315,18 @@ hardware or interactive validation; see `docs/HARDWARE-TESTS.md`.
   `CompanyName`; Explorer reports them. The manifest remains embedded with
   `rustc-link-arg-bins`. The user chose the default Windows icon for v1, so no
   image asset is copied and an icon file is intentionally absent.
-- [ ] **REL-02** Release script, SHA256, and static CRT validation. Depends on
-  REL-01.
+- [x] **REL-02** Release script, SHA256, and static CRT validation. Depends on
+  REL-01. Owner: agent. Evidence: `scripts/build-release.ps1` and
+  `scripts/build-release.sh`. The PowerShell script requires a clean worktree
+  (unless `-AllowDirty`), derives or accepts the version and commit, builds
+  `x86_64-pc-windows-msvc` with `-C target-feature=+crt-static`, validates the
+  version resource, embedded manifest, and (via `dumpbin /DEPENDENTS`) the
+  absence of VCRUNTIME/MSVCP/ucrtbase imports, then stages the exe, LICENSE,
+  NOTICE, README, SHA256SUMS, and a ZIP under the ignored `dist/`. It prints the
+  hashes and never uploads. The dry run produced a static exe that launched,
+  and the SHA256 for `a2dp-receiver.exe` was
+  `54c611f06d7dc9666aa1ca10f061b7f876a021bd55cf0d434e9c7d78df07f098`. The
+  shell script is the Git Bash companion and warns when `dumpbin` is unavailable.
 - [ ] **REL-03** Local release dry run and distribution notes. Depends on
   REL-02.
 - [ ] **REL-04** Code signing. Deferred: no certificate; document SmartScreen.

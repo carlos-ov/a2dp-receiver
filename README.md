@@ -11,10 +11,11 @@ The upstream .NET project is the behavioral reference, not a runtime dependency.
 > **Status: release engineering in progress; hardware and hardening pending.**
 > The application is feature-complete: core domain, Windows platform layer,
 > worker actor, app host, egui window, tray, diagnostics copy, locale selection,
-> and theme palette are implemented. Build metadata, the manifest, and the
-> version resource are done. The M2 audio smoke test, M3/M4/M5 manual checks,
-> the release script/tarball/SHA256, and the M7 hardening remain. Do not call
-> this a release until those gates are signed off.
+> and theme palette are implemented. Build metadata, the manifest, the version
+> resource, the static-CRT release scripts, SHA256, and the ZIP are done. The M2
+> audio smoke test, M3/M4/M5 manual checks, the clean-checkout release dry run,
+> and the M7 hardening remain. Do not call this a release until those gates are
+> signed off.
 
 ## Scope
 
