@@ -13,8 +13,9 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
   Owner: agent. Evidence: `cargo fmt`, `cargo clippy`, `cargo test`,
   `cargo build --release --locked`, and `cargo deny check` pass locally.
 - [x] **FND-02** Rust CI workflow with fmt, clippy, test, build, and cargo-deny.
-  Owner: agent. Evidence: `.github/workflows/rust-ci.yml`; first remote run
-  happens on the first push.
+  Owner: agent. Evidence: `.github/workflows/rust-ci.yml`. The workflow is
+  retained for a future remote and is not executed by this local-only project;
+  `scripts/check.ps1` is the authoritative local gate.
 - [x] **FND-03** LICENSE, NOTICE, and upstream attribution.
   Owner: agent. Evidence: `LICENSE`, `NOTICE`, README attribution section.
 - [x] **FND-04** Architecture decision records.
@@ -22,6 +23,10 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
 - [x] **FND-05** README, parity matrix, and hardware test stubs.
   Owner: agent. Evidence: `README.md`, `docs/PARITY.md`,
   `docs/HARDWARE-TESTS.md`.
+- [x] **FND-06** M0 audit against upstream requirements and the local-only
+  contract. Owner: agent. Evidence: docs corrected (no PRs, no publishing,
+  applicable Core test counts), `scripts/check.ps1` added, the upstream
+  repository is clean, and this repository has no remotes.
 - [ ] **DOC-03** Complete third-party license inventory after dependencies are
   added. Depends on FND-02. Owner: unassigned.
 
@@ -42,8 +47,9 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
   FND-01.
 - [ ] **CORE-09** Device record and sorting. Depends on FND-01.
 
-All CORE tasks require `cargo test -p a2dp-core` to pass on Windows and Linux,
-and no Windows dependency in `a2dp-core`.
+All CORE tasks require `cargo test -p a2dp-core` to pass locally on Windows,
+and `a2dp-core` must remain free of Windows dependencies so the retained CI
+workflow can also test it on Linux.
 
 ## Windows platform (M2/M3/M4)
 
@@ -81,8 +87,8 @@ hardware or interactive validation; see `docs/HARDWARE-TESTS.md`.
 - [ ] **REL-01** Build metadata, manifest, and icon. Depends on FND-01.
 - [ ] **REL-02** Release script, SHA256, and static CRT validation. Depends on
   REL-01.
-- [ ] **REL-03** CI release workflow for manual publishing. Depends on REL-02
-  and FND-02.
+- [ ] **REL-03** Local release dry run and distribution notes. Depends on
+  REL-02.
 - [ ] **REL-04** Code signing. Deferred: no certificate; document SmartScreen.
 
 There is no update-checker task. The application makes no network requests; see

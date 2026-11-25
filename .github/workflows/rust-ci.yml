@@ -1,5 +1,8 @@
 name: Rust CI
 
+# Retained for a future remote. This repository is local-only; the authoritative
+# gate is scripts/check.ps1 and nothing is pushed or published.
+
 on:
   push:
     branches: [main]

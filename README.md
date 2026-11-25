@@ -19,8 +19,8 @@ The upstream .NET project is the behavioral reference, not a runtime dependency.
 - Does not implement A2DP, SBC/AAC/aptX, audio capture, or a Bluetooth driver.
 - Does not include microphones, HFP/HSP calls, codec selection, or bitrate
   control.
-- No telemetry and no network access. Updates are manual: download a newer
-  release from the repository's releases page.
+- No telemetry and no network access. Builds and updates are manual and local;
+  this repository does not publish artifacts.
 - Unsigned binaries. Windows SmartScreen may warn on first launch.
 
 ## Planned features
@@ -34,7 +34,7 @@ The upstream .NET project is the behavioral reference, not a runtime dependency.
 - Tray notifications on connect and on the first loss of a connection.
 - Diagnostics ring buffer, copyable report, and rotating log file.
 - Light and dark themes following Windows.
-- English and Portuguese UI, with English fallback.
+- English, pt-BR, and pt-PT UI, with English fallback.
 
 ## Building
 

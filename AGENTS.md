@@ -13,6 +13,20 @@
 
 ---
 
+## 0. Local-only contract
+
+- All work happens in `F:\dev\a2dp-receiver`.
+- Git is local. Commit every milestone or significant stage.
+- **No remote repository may be configured. Never push, publish, create a
+  release, or deploy anything.**
+- The upstream .NET repository at `../bluetooth-audio-receiver` is read-only. Do
+  not modify it, its remotes, or its history.
+- Every change must compile, test, and run locally on Windows 11. CI workflow
+  files are kept for future use but are not executed by this project.
+- `scripts/check.ps1` is the local gate and also fails if a Git remote exists.
+
+---
+
 ## 1. Decision summary
 
 | Question | Answer |
@@ -21,7 +35,7 @@
 | Language | Rust, MSVC target `x86_64-pc-windows-msvc`. |
 | UI | `eframe`/`egui`; visual parity with WPF is not required. |
 | Tray | Direct Win32 `Shell_NotifyIconW` for icon, menu, tooltip, and balloons. |
-| Updates | Manual only. No update checker and no network access (ADR-0005). |
+| Updates | No update checker and no network access (ADR-0005). Builds are produced locally; nothing is published. |
 | Code signing | None. Document the SmartScreen warning. |
 | Product identity | `a2dp-receiver.exe`, new settings path, mutex, event, and startup value (ADR-0004). |
 | License | MIT, with upstream attribution in `NOTICE` (`LICENSE`, `NOTICE`). |
@@ -236,9 +250,9 @@ Upstream root for all paths below: `../bluetooth-audio-receiver`.
 
 | Upstream source | Rust target | Tests to port |
 | --- | --- | --- |
-| `src/BluetoothAudioReceiver.Core/AppVersion.cs` | `a2dp-core/src/version.rs` | `AppVersionTests.cs` (all 10) |
+| `src/BluetoothAudioReceiver.Core/AppVersion.cs` | `a2dp-core/src/version.rs` | `AppVersionTests.cs` (all 9 methods, 33 cases) |
 | `src/BluetoothAudioReceiver.Core/AppSettings.cs` | `a2dp-core/src/settings.rs` | round-trip and legacy JSON |
-| `src/BluetoothAudioReceiver.Core/SettingsStore.cs` | `a2dp-core/src/settings.rs` | `SettingsStoreTests.cs` (all 8) |
+| `src/BluetoothAudioReceiver.Core/SettingsStore.cs` | `a2dp-core/src/settings.rs` | Applicable 6 of 8 tests; the two update-field cases are removed by ADR-0005. Preserve temp-file write, flush, and atomic replace. |
 | `src/BluetoothAudioReceiver.Core/ConnectionState.cs`, `ConnectionSnapshot.cs`, `ConnectionStateMachine.cs` | `a2dp-core/src/state.rs` | `ConnectionStateMachineTests.cs` |
 | `src/BluetoothAudioReceiver.Core/ConnectionHealthPolicy.cs` | `a2dp-core/src/health.rs` | `ConnectionHealthPolicyTests.cs` |
 | `src/BluetoothAudioReceiver.Core/ConnectionTone.cs` | `a2dp-core/src/state.rs` (`Tone`) | `ConnectionToneMapTests.cs` |
@@ -259,11 +273,11 @@ intentionally not ported (ADR-0005).
 | `src/BluetoothAudioReceiver.App/AudioEndpointService.cs` | `a2dp-windows/src/audio_endpoint.rs` | `MediaDevice::GetDefaultAudioRenderId`, resolve via `DeviceInformation::CreateFromIdAsync`. |
 | `src/BluetoothAudioReceiver.App/StartupService.cs` | `a2dp-windows/src/startup.rs` | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. |
 | `src/BluetoothAudioReceiver.App/ThemeService.cs` | `a2dp-windows/src/theme.rs`, `a2dp-app/src/ui/theme.rs` | `AppsUseLightTheme`; default light. |
-| `src/BluetoothAudioReceiver.App/App.xaml.cs` | `a2dp-app/src/app_host.rs`, `a2dp-windows/src/single_instance.rs`, `power.rs`, `tray.rs` | Split tray/single-instance/power; no `async void`. |
+| `src/BluetoothAudioReceiver.App/App.xaml.cs` | `a2dp-app/src/app_host.rs`, `a2dp-windows/src/single_instance.rs`, `power.rs`, `tray.rs` | Split tray/single-instance/power; no `async void`. Preserve abandoned-mutex handling, `AllowSetForegroundWindow(ASFW_ANY)` on second launch, tray creation retries with window fallback, balloon click behavior, and startup-failure reporting. |
 | `src/BluetoothAudioReceiver.App/AppHost.cs` | `a2dp-app/src/app_host.rs` | Serialized settings mutations; auto-connect guard. |
 | `src/BluetoothAudioReceiver.App/DiagnosticFileSink.cs` | `a2dp-core/src/diagnostics.rs` | Bounded writer queue; 2 MiB rotation; no recursion. |
 | `src/BluetoothAudioReceiver.App/AppVersionInfo.cs` | `a2dp-app/build.rs`, `src/version_info.rs` | Build-time `A2DP_VERSION`, `A2DP_COMMIT`; no reflection. |
-| `src/BluetoothAudioReceiver.App/MainWindow.xaml`, `MainWindow.xaml.cs` | `a2dp-app/src/ui/mod.rs` | Status, source combo, connect/reconnect, output refresh, preferences, diagnostics, hide. |
+| `src/BluetoothAudioReceiver.App/MainWindow.xaml`, `MainWindow.xaml.cs` | `a2dp-app/src/ui/mod.rs` | Status, source combo, connect/reconnect, output refresh, preferences, diagnostics, hide. Preserve the message bar instead of dialogs, disabled actions with tooltips, diagnostics expander (+300 px, scroll to end), and closing-hides behavior. Remove the update banner, update checkbox, and GitHub link. |
 | `src/BluetoothAudioReceiver.App/Themes/Light.xaml`, `Dark.xaml` | `a2dp-app/src/ui/theme.rs` | Port palette tokens exactly; keep WCAG AA pairs. |
 | `src/BluetoothAudioReceiver.App/Resources/UiStrings.resx`, `pt.resx` | `a2dp-core/locales/en.json`, `pt.json` | Merge Core + App strings; one namespace. |
 | `src/BluetoothAudioReceiver.App/app.manifest` | `a2dp-app/build.rs`, `assets/app.manifest` | `supportedOS`, long path, PerMonitorV2 DPI. |
@@ -323,8 +337,8 @@ the kick-on-paired-endpoint behavior. Cite the upstream file in the test.
 
 ## 8. Milestones and gates
 
-Each milestone ends with a reviewable PR. Do not start the next milestone until
-its gate is signed off.
+Each milestone ends with a local commit and a gate review. Do not start the next
+milestone until its gate is signed off. Nothing is pushed or published.
 
 | ID | Milestone | Definition of done | Gate |
 | --- | --- | --- | --- |
@@ -334,7 +348,7 @@ its gate is signed off.
 | M3 | Actor/worker | Command/event loop, generation, retry, watchdog, kick, open timeout, shutdown; mock-platform unit tests | Hardware: connect, disconnect, range, 10 Bluetooth toggles; no duplicate sessions |
 | M4 | Platform services | Single instance, startup registry, power resume, endpoint, theme, paths, file log, settings persistence | Manual registry/startup/power checks; log rotates at 2 MiB |
 | M5 | UI, tray, i18n | Window, tray menu, balloons, tooltip, diagnostics, light/dark, en/pt-BR/pt-PT, minimum size | Visual review; RDP/no-GPU fallback; no blocking UI |
-| M6 | Release engineering | Build metadata, manifest, icon, version gate, release script, SHA256, CI release workflow, manual update docs | Human builds from a clean checkout and publishes a test release |
+| M6 | Release engineering | Build metadata, manifest, icon, version gate, release script, SHA256, local distribution notes | Human builds from a clean checkout and verifies the artifact locally (no upload) |
 | M7 | Hardening and 1.0 | Full hardware contract, 8 h soak, clean Windows 11 VM, no P1/P2 bugs, memory/CPU targets | Human sign-off |
 
 There is no cutover milestone: this is a separate repository, not a branch of the
@@ -386,18 +400,18 @@ hardware note).
 3. If the behavior is ambiguous, stop and ask. Do not guess at WinRT behavior.
 4. If the task needs `unsafe`, hardware, or a new dependency, stop and ask first.
 
-### Branch / commit / PR
+### Branch / commit
 
-- Branch: `<task-id>-<short-slug>` (for example `core-01-appversion`).
+- Work on `main`; use a local `<task-id>-<short-slug>` branch only when a task is
+  large enough to need isolation. Never configure a remote.
 - Commit: Conventional Commits (`feat(core): port AppVersion`,
-  `fix(win): revoke state handler`).
-- PR: one task or a small cohesive group; include the task ID, test evidence, and
-  hardware notes.
+  `fix(win): revoke state handler`). One task or a small cohesive group per
+  commit; include the task ID, test evidence, and hardware notes in the message.
 - Do not force-push `main`. Do not modify the upstream repository. Do not delete
   files you did not create.
-- Keep `Cargo.lock` committed and build with `--locked` in CI.
+- Keep `Cargo.lock` committed and build with `--locked`.
 
-### Required commands before a PR
+### Required commands before a commit
 
 ```powershell
 cargo fmt --all -- --check
@@ -420,7 +434,7 @@ the evidence.
 - No new `unsafe` outside `a2dp-windows`; no new dependency without license
   review.
 - No hardcoded UI strings; en/pt keys added together.
-- PR description states what was tested and what still needs hardware.
+- The commit message states what was tested and what still needs hardware.
 - A second agent (or the human) reviewed the diff.
 
 ### Review checklist
@@ -499,14 +513,17 @@ exact retry timings.
   work; if not, document the VC++ redistributable requirement).
 - Manifest: `supportedOS` Windows 10/11, long-path aware, PerMonitorV2 DPI, plus
   a runtime Windows 11 build check.
-- Version: `A2DP_VERSION` (semver) and `A2DP_COMMIT` from CI; `build.rs` emits
-  `cargo:rustc-env`; fallback to `git describe` locally.
+- Version: `A2DP_VERSION` (semver) and `A2DP_COMMIT` from the local release
+  script or environment; `build.rs` emits `cargo:rustc-env`; fallback to
+  `git describe` locally.
 - Release artifact: `a2dp-receiver.exe` + `SHA256SUMS.txt`; no installer
   required. Optional ZIP with LICENSE/NOTICE/README.
-- CI: `windows-latest` for build/test; `ubuntu-latest` for `a2dp-core` tests;
-  `cargo deny` for licenses/advisories.
-- Releases are manual: tag, build, upload artifacts, write release notes. There
-  is no in-app updater and no release API client.
+- CI: the workflow is retained for a future remote; it is not executed by this
+  local-only project. The authoritative gate is `scripts/check.ps1`, which runs
+  fmt, clippy, tests, a locked release build, and `cargo deny`.
+- Releases are manual and local: build, verify the SHA256 file, and write notes.
+  There is no in-app updater, no release API client, and nothing is uploaded or
+  published.
 - Signing: no certificate. Ship unsigned, document the SmartScreen warning, and
   keep the SHA256 file for verification.
 
@@ -564,7 +581,8 @@ included in copies or substantial portions.
 - [x] Keep the MIT notice on copied tests, strings, docs, and the icon.
 - [ ] Finalize the third-party license inventory after dependencies are added
   (DOC-03).
-- [ ] Review branding and scope before public distribution.
+- [ ] Review branding and scope before any distribution is authorized by the
+  project owner.
 
 ---
 
