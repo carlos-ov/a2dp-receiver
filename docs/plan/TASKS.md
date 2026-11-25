@@ -59,7 +59,11 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
   harness matched 189 upstream `.NET` observations across all states, session
   values, target flags, four strike thresholds, repeated triggers, and reset.
   The policy is worker-owned and takes `&mut self` instead of a lock.
-- [ ] **CORE-06** Notification policy and tests. Depends on CORE-03.
+- [x] **CORE-06** Notification policy and tests. Depends on CORE-03. Owner:
+  agent. Evidence: `a2dp-core/src/notification.rs`, 12 passing notification
+  tests. An exhaustive differential harness compared all 46,656 six-observation
+  sequences over the six states against upstream `.NET` and produced identical
+  balloons.
 - [ ] **CORE-07** Diagnostics ring buffer, report, and file sink. Depends on
   FND-01.
 - [ ] **CORE-08** i18n loader, locale files, and fallback tests. Depends on

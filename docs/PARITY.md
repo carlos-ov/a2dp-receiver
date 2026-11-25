@@ -15,7 +15,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Reconnect | 1, 2, 5, 10, 20, 30 s backoff, 30 s cap | CORE-04 | done |
 | Health policy | 2 consecutive strikes, reset on a healthy observation | CORE-05 | done |
 | Health watchdog | 10 s interval, kick throttle 2 s | WIN-03 | pending |
-| Notifications | One balloon on connect, one on first loss | CORE-06 | pending |
+| Notifications | One balloon on connect, one on first loss | CORE-06 | done |
 | Diagnostics | 500 entries, copyable report, redaction | CORE-07 | pending |
 | Log file | 2 MiB rotation, bounded writer | CORE-07 | pending |
 | i18n | English, pt-BR, pt-PT, English fallback | CORE-08 | pending |
