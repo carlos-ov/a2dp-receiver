@@ -8,8 +8,8 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Area | Upstream behavior | Rust task | Status |
 | --- | --- | --- | --- |
 | Version parsing | Three numeric parts, prerelease rules, build metadata ignored | CORE-01 | done |
-| Settings | JSON field names, defaults, invalid JSON fallback | CORE-02 | pending |
-| Settings persistence | Atomic replace, writer shutdown | CORE-02 | pending |
+| Settings | JSON field names, defaults, invalid JSON fallback | CORE-02 | done |
+| Settings persistence | Atomic replace, writer shutdown | CORE-02 | done |
 | State machine | Connect, open, connected, disconnected, failed transitions | CORE-03 | pending |
 | Tones | State-to-tone mapping | CORE-03 | pending |
 | Reconnect | 1, 2, 5, 10, 20, 30 s backoff, 30 s cap | CORE-04 | pending |

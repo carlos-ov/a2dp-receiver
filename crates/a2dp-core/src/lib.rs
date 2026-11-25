@@ -9,8 +9,12 @@
 
 #![forbid(unsafe_code)]
 
+pub mod diagnostics;
+pub mod settings;
 pub mod version;
 
+pub use diagnostics::DiagnosticsSink;
+pub use settings::{AppSettings, SettingsError, SettingsStore};
 pub use version::{AppVersion, VersionError};
 
 /// Version reported by diagnostics and the about panel.

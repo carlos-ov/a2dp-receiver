@@ -38,8 +38,12 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
   cases plus UTF-16 ordering and bounds; a differential harness against the
   upstream `AppVersion.cs` on .NET 10 produced identical parse and ordering
   output for 77 inputs.
-- [ ] **CORE-02** Settings model, JSON compatibility, atomic store, and tests.
-  Depends on CORE-01.
+- [x] **CORE-02** Settings model, JSON compatibility, atomic store, and tests.
+  Depends on CORE-01. Owner: agent. Evidence: `a2dp-core/src/settings.rs`,
+  19 passing settings tests. A differential harness against the upstream
+  `SettingsStore.cs` matched 32 JSON and I/O cases, including unknown fields,
+  `null`, duplicate properties, UTF-8 BOM, arrays, invalid JSON, missing files,
+  and directories.
 - [ ] **CORE-03** Connection state machine, snapshot, tone map, and tests.
   Depends on FND-01.
 - [ ] **CORE-04** Reconnect policy and tests. Depends on CORE-03.
