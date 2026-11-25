@@ -19,6 +19,8 @@ pub mod com;
 #[cfg(windows)]
 pub mod panic;
 #[cfg(windows)]
+pub mod paths;
+#[cfg(windows)]
 pub mod power;
 #[cfg(windows)]
 pub mod single_instance;
@@ -41,6 +43,11 @@ pub use audio_endpoint::{RenderEndpoint, default_render_endpoint, try_default_re
 #[cfg(windows)]
 pub use com::{ComApartment, ComError, Hresult};
 pub use panic::{PanicReport, catch_panic, install_panic_hook};
+#[cfg(windows)]
+pub use paths::{
+    APP_DIRECTORY, AppPaths, LOG_DIRECTORY, LOG_FILE, PREVIOUS_LOG_FILE, PathError, SETTINGS_FILE,
+    is_settings_path,
+};
 #[cfg(windows)]
 pub use power::{PowerError, PowerWatcher, watch_power_resume};
 #[cfg(windows)]

@@ -30,7 +30,7 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Single instance | Named mutex plus show event | WIN-07 | done |
 | Power resume | Reconnect after resume | WIN-08 | done |
 | Tray | Icon, menu, tooltip, 5 s balloons, 63-char tooltip | WIN-09, APP-05 | in progress |
-| Paths | `%LOCALAPPDATA%\A2DPReceiver` | WIN-10 | pending |
+| Paths | `%LOCALAPPDATA%\A2DPReceiver` | WIN-10 | done |
 | Window | Status, source, output, preferences, diagnostics | APP-03, APP-04 | pending |
 | Minimum window size | Upstream discrepancy: 560x420 vs 600x480 | APP-03 | pending |
 | Light/dark palette | Upstream tokens, WCAG AA pairs | APP-06 | pending |

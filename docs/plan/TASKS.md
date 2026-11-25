@@ -194,7 +194,15 @@ workflow can also test it on Linux.
   REL-01 settles the icon choice; labels and localized text come from the app.
   The integration test created, updated, ballooned, and removed a real icon on
   this machine.
-- [ ] **WIN-10** Known folders and paths.
+- [x] **WIN-10** Known folders and paths. Owner: agent. Evidence:
+  `a2dp-windows/src/paths.rs`, 3 unit tests plus a `windows-integration` test.
+  `AppPaths::resolve` calls `SHGetKnownFolderPath(FOLDERID_LocalAppData)` and
+  frees the result with `CoTaskMemFree`, then builds
+  `%LOCALAPPDATA%\A2DPReceiver\settings.json` and the `logs\receiver.log` /
+  `logs\receiver.previous.log` paths from ADR-0004. `ensure_directories` creates
+  the log directory. A missing or empty known-folder path is a typed error. The
+  integration test resolved `C:\Users\pc\AppData\Local\A2DPReceiver` on this
+  machine.
 - [ ] **WIN-11** Windows 11 version gate and manifest.
 
 Only one agent may edit `a2dp-windows/` at a time. WIN-03 and WIN-09 require
