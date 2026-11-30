@@ -91,29 +91,6 @@ jobs:
           name: cargo-test-log
           path: ${{ runner.temp }}/cargo-test.log
           if-no-files-found: ignore
-      - name: Isolate the app test crash
-        if: failure()
-        shell: pwsh
-        continue-on-error: true
-        run: |
-          $env:CARGO_TERM_COLOR = "never"
-          $log = Join-Path $env:RUNNER_TEMP "app-test.log"
-          cargo test -p a2dp-app --lib --locked -- --test-threads=1 --nocapture 2>&1 |
-            Tee-Object -FilePath $log | Out-Null
-          $tail = Get-Content $log | Where-Object { $_.Trim() } | Select-Object -Last 20
-          $index = 0
-          foreach ($line in $tail) {
-            $index++
-            $safe = $line -replace '%', '%25' -replace "`r", '' -replace "`n", '%0A'
-            Write-Output "::error title=App test tail $index::$safe"
-          }
-      - name: Upload the app test log
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-test-log
-          path: ${{ runner.temp }}/app-test.log
-          if-no-files-found: ignore
       - run: cargo build --workspace --release --locked
 
   deny:
