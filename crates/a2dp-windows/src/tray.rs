@@ -3,9 +3,11 @@
 //! Port of the tray part of `BluetoothAudioReceiver.App.App`:
 //!
 //! - A left click or a balloon click asks the app to show the window.
-//! - The context menu has a disabled source header, Open, Reconnect, Start with
-//!   Windows, and Exit. The startup item is checked from the latest status.
-//! - The tooltip follows the connection state and is truncated to 63
+//! - The context menu has a disabled source header, one item per source, Open,
+//!   Reconnect, Start with Windows, and Exit. A connected source is checked and
+//!   disconnects when chosen; a disconnected source connects when chosen. The
+//!   startup item is checked from the latest status.
+//! - The tooltip follows the aggregate connection state and is truncated to 63
 //!   characters, the upstream limit.
 //! - Balloons are shown for 5 seconds with the upstream information/warning
 //!   mapping.
@@ -13,9 +15,11 @@
 //!   fails, the app receives [`TrayEvent::CreationFailed`] and can show the
 //!   window instead.
 //!
-//! The tray owns a hidden Win32 window and a dedicated message loop. Commands
-//! from the app arrive over a channel and are applied by posting a wake message
-//! to that loop; no UI call is made from the app thread.
+//! The menu is rebuilt from the latest status every time it opens, so per-source
+//! entries do not need stable identifiers across updates. The tray owns a hidden
+//! Win32 window and a dedicated message loop. Commands from the app arrive over
+//! a channel and are applied by posting a wake message to that loop; no UI call
+//! is made from the app thread.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
@@ -36,11 +40,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CS_HREDRAW, CS_VREDRAW, CheckMenuItem, CreatePopupMenu, CreateWindowExW,
     DefWindowProcW, DestroyMenu, DestroyWindow, DispatchMessageW, GWLP_USERDATA, GetCursorPos,
     GetMessageW, GetWindowLongPtrW, HCURSOR, HICON, HMENU, IDI_APPLICATION, LoadIconW,
-    MF_BYCOMMAND, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG, ModifyMenuW,
-    PostMessageW, PostQuitMessage, RegisterClassW, SetForegroundWindow, SetWindowLongPtrW,
-    TPM_BOTTOMALIGN, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage,
-    UnregisterClassW, WINDOW_EX_STYLE, WM_APP, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY,
-    WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_NCCREATE, WM_NULL, WM_RBUTTONUP, WNDCLASSW, WS_OVERLAPPED,
+    MF_BYCOMMAND, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG, PostMessageW,
+    PostQuitMessage, RegisterClassW, SetForegroundWindow, SetWindowLongPtrW, TPM_BOTTOMALIGN,
+    TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, UnregisterClassW,
+    WINDOW_EX_STYLE, WM_APP, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_LBUTTONDBLCLK, WM_LBUTTONUP,
+    WM_NCCREATE, WM_NULL, WM_RBUTTONUP, WNDCLASSW, WS_OVERLAPPED,
 };
 use windows::core::PCWSTR;
 
@@ -56,6 +60,7 @@ const MENU_OPEN: usize = 2;
 const MENU_RECONNECT: usize = 3;
 const MENU_STARTUP: usize = 4;
 const MENU_EXIT: usize = 5;
+const MENU_DEVICE_BASE: usize = 100;
 const TRAY_TOOLTIP_LIMIT: usize = 63;
 const TRAY_CREATION_ATTEMPTS: usize = 5;
 const TRAY_RETRY_DELAY: Duration = Duration::from_secs(1);
@@ -74,6 +79,18 @@ pub struct TrayLabels {
     pub exit: String,
 }
 
+/// One source entry in the tray menu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrayDevice {
+    /// The Windows device ID used by the app to route the action.
+    pub id: String,
+    /// The localized menu label, for example `Pixel (Connected)`.
+    pub label: String,
+    /// Whether the source is connected. Connected entries are checked and
+    /// disconnect when chosen.
+    pub connected: bool,
+}
+
 /// The mutable tray presentation state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrayStatus {
@@ -83,6 +100,8 @@ pub struct TrayStatus {
     pub device_header: String,
     /// Whether Start with Windows is currently enabled.
     pub startup_enabled: bool,
+    /// The sources shown in the menu, in display order.
+    pub devices: Vec<TrayDevice>,
 }
 
 /// The balloon icon kind.
@@ -103,6 +122,14 @@ pub enum TrayEvent {
     Open,
     /// The user chose Reconnect.
     Reconnect,
+    /// The user chose one source: connect it when `connect` is true, otherwise
+    /// disconnect it.
+    DeviceAction {
+        /// The Windows device ID.
+        id: String,
+        /// The requested action.
+        connect: bool,
+    },
     /// The user chose Start with Windows.
     ToggleStartup,
     /// The user chose Exit.
@@ -295,19 +322,11 @@ fn run_tray(
         }
     };
 
-    let menu = match build_menu(&labels, &status) {
-        Ok(menu) => menu,
-        Err(error) => {
-            let _ = ready.send(Err(error));
-            return;
-        }
-    };
-
     let mut context = Box::new(TrayContext {
         events,
         commands,
+        labels,
         status,
-        menu,
         icon,
         nid: zeroed_notify_icon_data(),
         window: HWND::default(),
@@ -364,8 +383,8 @@ fn run_tray(
 struct TrayContext {
     events: Sender<TrayEvent>,
     commands: Receiver<TrayCommand>,
+    labels: TrayLabels,
     status: TrayStatus,
-    menu: HMENU,
     icon: HICON,
     nid: NOTIFYICONDATAW,
     window: HWND,
@@ -390,46 +409,68 @@ fn build_menu(labels: &TrayLabels, status: &TrayStatus) -> Result<HMENU, TrayErr
     // SAFETY: the menu is created and populated on the tray thread.
     let menu = unsafe { CreatePopupMenu() }.map_err(|error| TrayError::Menu(error.into()))?;
 
-    let header = wide(&status.device_header);
-    let open = wide(&labels.open);
-    let reconnect = wide(&labels.reconnect);
-    let startup = wide(&labels.start_with_windows);
-    let exit = wide(&labels.exit);
-
-    let result = (|| -> Result<(), TrayError> {
-        // SAFETY: all strings are valid and owned for the duration of the call.
-        unsafe {
-            AppendMenuW(
-                menu,
-                MF_STRING | MF_GRAYED,
-                MENU_HEADER,
-                PCWSTR(header.as_ptr()),
-            )
-            .map_err(|error| TrayError::Menu(error.into()))?;
-            AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null())
-                .map_err(|error| TrayError::Menu(error.into()))?;
-            AppendMenuW(menu, MF_STRING, MENU_OPEN, PCWSTR(open.as_ptr()))
-                .map_err(|error| TrayError::Menu(error.into()))?;
-            AppendMenuW(menu, MF_STRING, MENU_RECONNECT, PCWSTR(reconnect.as_ptr()))
-                .map_err(|error| TrayError::Menu(error.into()))?;
-            AppendMenuW(menu, MF_STRING, MENU_STARTUP, PCWSTR(startup.as_ptr()))
-                .map_err(|error| TrayError::Menu(error.into()))?;
-            AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null())
-                .map_err(|error| TrayError::Menu(error.into()))?;
-            AppendMenuW(menu, MF_STRING, MENU_EXIT, PCWSTR(exit.as_ptr()))
-                .map_err(|error| TrayError::Menu(error.into()))?;
-        }
-        update_check(menu, status.startup_enabled);
-        Ok(())
-    })();
-
-    if let Err(error) = result {
+    if let Err(error) = populate_menu(menu, labels, status) {
         // SAFETY: the menu was created above and is destroyed once here.
         let _ = unsafe { DestroyMenu(menu) };
         return Err(error);
     }
 
     Ok(menu)
+}
+
+fn populate_menu(menu: HMENU, labels: &TrayLabels, status: &TrayStatus) -> Result<(), TrayError> {
+    let header = wide(&status.device_header);
+    let open = wide(&labels.open);
+    let reconnect = wide(&labels.reconnect);
+    let startup = wide(&labels.start_with_windows);
+    let exit = wide(&labels.exit);
+
+    // SAFETY: all strings are valid and owned for the duration of each call.
+    unsafe {
+        AppendMenuW(
+            menu,
+            MF_STRING | MF_GRAYED,
+            MENU_HEADER,
+            PCWSTR(header.as_ptr()),
+        )
+        .map_err(|error| TrayError::Menu(error.into()))?;
+        AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null())
+            .map_err(|error| TrayError::Menu(error.into()))?;
+
+        for (index, device) in status.devices.iter().enumerate() {
+            let label = wide(&device.label);
+            let flags = if device.connected {
+                MF_STRING | MF_CHECKED
+            } else {
+                MF_STRING | MF_UNCHECKED
+            };
+            AppendMenuW(
+                menu,
+                flags,
+                MENU_DEVICE_BASE + index,
+                PCWSTR(label.as_ptr()),
+            )
+            .map_err(|error| TrayError::Menu(error.into()))?;
+        }
+        if !status.devices.is_empty() {
+            AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null())
+                .map_err(|error| TrayError::Menu(error.into()))?;
+        }
+
+        AppendMenuW(menu, MF_STRING, MENU_OPEN, PCWSTR(open.as_ptr()))
+            .map_err(|error| TrayError::Menu(error.into()))?;
+        AppendMenuW(menu, MF_STRING, MENU_RECONNECT, PCWSTR(reconnect.as_ptr()))
+            .map_err(|error| TrayError::Menu(error.into()))?;
+        AppendMenuW(menu, MF_STRING, MENU_STARTUP, PCWSTR(startup.as_ptr()))
+            .map_err(|error| TrayError::Menu(error.into()))?;
+        update_check(menu, status.startup_enabled);
+        AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null())
+            .map_err(|error| TrayError::Menu(error.into()))?;
+        AppendMenuW(menu, MF_STRING, MENU_EXIT, PCWSTR(exit.as_ptr()))
+            .map_err(|error| TrayError::Menu(error.into()))?;
+    }
+
+    Ok(())
 }
 
 fn create_window(
@@ -621,17 +662,9 @@ fn handle_tray_callback(context: &mut TrayContext, lparam: LPARAM) {
 }
 
 fn show_menu(context: &mut TrayContext) {
-    update_check(context.menu, context.status.startup_enabled);
-    let header = wide(&context.status.device_header);
-    // SAFETY: the menu handle is valid and the text is alive for the call.
-    let _ = unsafe {
-        ModifyMenuW(
-            context.menu,
-            MENU_HEADER as u32,
-            MF_BYCOMMAND | MF_STRING | MF_GRAYED,
-            MENU_HEADER,
-            PCWSTR(header.as_ptr()),
-        )
+    let menu = match build_menu(&context.labels, &context.status) {
+        Ok(menu) => menu,
+        Err(_) => return,
     };
 
     let mut point = POINT::default();
@@ -647,7 +680,7 @@ fn show_menu(context: &mut TrayContext) {
     // identifier instead of posting WM_COMMAND.
     let command = unsafe {
         TrackPopupMenu(
-            context.menu,
+            menu,
             TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN,
             point.x,
             point.y,
@@ -659,21 +692,39 @@ fn show_menu(context: &mut TrayContext) {
     // SAFETY: the documented workaround for a menu that stays visible.
     let _ = unsafe { PostMessageW(Some(context.window), WM_NULL, WPARAM(0), LPARAM(0)) };
 
-    match command.0 as usize {
-        MENU_OPEN => {
-            let _ = context.events.send(TrayEvent::Open);
+    let selected = command.0 as usize;
+    if let Some(event) = device_action(selected, &context.status.devices) {
+        let _ = context.events.send(event);
+    } else {
+        match selected {
+            MENU_OPEN => {
+                let _ = context.events.send(TrayEvent::Open);
+            }
+            MENU_RECONNECT => {
+                let _ = context.events.send(TrayEvent::Reconnect);
+            }
+            MENU_STARTUP => {
+                let _ = context.events.send(TrayEvent::ToggleStartup);
+            }
+            MENU_EXIT => {
+                let _ = context.events.send(TrayEvent::Exit);
+            }
+            _ => {}
         }
-        MENU_RECONNECT => {
-            let _ = context.events.send(TrayEvent::Reconnect);
-        }
-        MENU_STARTUP => {
-            let _ = context.events.send(TrayEvent::ToggleStartup);
-        }
-        MENU_EXIT => {
-            let _ = context.events.send(TrayEvent::Exit);
-        }
-        _ => {}
     }
+
+    // SAFETY: the menu was created above and is destroyed once here.
+    let _ = unsafe { DestroyMenu(menu) };
+}
+
+/// Maps a selected dynamic menu identifier to a source action.
+fn device_action(selected: usize, devices: &[TrayDevice]) -> Option<TrayEvent> {
+    let index = selected.checked_sub(MENU_DEVICE_BASE)?;
+    let device = devices.get(index)?;
+    Some(TrayEvent::DeviceAction {
+        id: device.id.clone(),
+        connect: !device.connected,
+    })
 }
 
 fn update_check(menu: HMENU, enabled: bool) {
@@ -725,11 +776,6 @@ fn cleanup(context: &mut TrayContext) {
         // SAFETY: the icon was added with this structure.
         let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &context.nid) };
         context.added = false;
-    }
-    if !context.menu.is_invalid() {
-        // SAFETY: the menu was created by this thread and is destroyed once.
-        let _ = unsafe { DestroyMenu(context.menu) };
-        context.menu = HMENU::default();
     }
 }
 
@@ -800,7 +846,10 @@ fn copy_into(destination: &mut [u16], value: &str, max_chars: usize) {
 
 #[cfg(test)]
 mod tests {
-    use super::{BalloonKind, TRAY_TOOLTIP_LIMIT, TrayLabels, TrayStatus, copy_into};
+    use super::{
+        BalloonKind, MENU_DEVICE_BASE, MENU_EXIT, TRAY_TOOLTIP_LIMIT, TrayDevice, TrayEvent,
+        TrayLabels, TrayStatus, copy_into, device_action,
+    };
 
     fn labels() -> TrayLabels {
         TrayLabels {
@@ -811,18 +860,55 @@ mod tests {
         }
     }
 
+    fn devices() -> Vec<TrayDevice> {
+        vec![
+            TrayDevice {
+                id: "id-1".to_owned(),
+                label: "Pixel (Connected)".to_owned(),
+                connected: true,
+            },
+            TrayDevice {
+                id: "id-2".to_owned(),
+                label: "iPhone (Waiting for the device)".to_owned(),
+                connected: false,
+            },
+        ]
+    }
+
     #[test]
     fn the_default_tray_status_is_representable() {
         let status = TrayStatus {
             tooltip: format!("A2DP Receiver - {}", "a".repeat(100)),
             device_header: "No device".to_owned(),
             startup_enabled: false,
+            devices: devices(),
         };
         let labels = labels();
 
         assert_eq!(labels.exit, "Exit");
         assert!(!status.startup_enabled);
+        assert_eq!(status.devices.len(), 2);
         assert!(status.tooltip.len() > TRAY_TOOLTIP_LIMIT);
+    }
+
+    #[test]
+    fn a_connected_source_disconnects_and_a_waiting_source_connects() {
+        assert!(matches!(
+            device_action(MENU_DEVICE_BASE, &devices()),
+            Some(TrayEvent::DeviceAction { id, connect: false }) if id == "id-1"
+        ));
+        assert!(matches!(
+            device_action(MENU_DEVICE_BASE + 1, &devices()),
+            Some(TrayEvent::DeviceAction { id, connect: true }) if id == "id-2"
+        ));
+    }
+
+    #[test]
+    fn standard_and_out_of_range_menu_ids_are_not_source_actions() {
+        assert!(device_action(MENU_EXIT, &devices()).is_none());
+        assert!(device_action(0, &devices()).is_none());
+        assert!(device_action(MENU_DEVICE_BASE + 2, &devices()).is_none());
+        assert!(device_action(MENU_DEVICE_BASE, &[]).is_none());
     }
 
     #[test]
@@ -882,6 +968,7 @@ mod integration_tests {
             tooltip: "A2DP Receiver - integration test".to_owned(),
             device_header: "Source: test".to_owned(),
             startup_enabled: true,
+            devices: Vec::new(),
         };
 
         let tray = Tray::start(labels, status, events).expect("tray start");
@@ -899,6 +986,7 @@ mod integration_tests {
             tooltip: "A2DP Receiver - updated".to_owned(),
             device_header: "Source: updated".to_owned(),
             startup_enabled: false,
+            devices: Vec::new(),
         });
         tray.show_balloon(
             "A2DP Receiver",

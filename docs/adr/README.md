@@ -10,6 +10,8 @@
 | [0006](0006-diagnostics-and-redaction.md) | Diagnostics, logging, and redaction | accepted |
 | [0007](0007-windows-11-only.md) | Windows 11 only | accepted |
 | [0008](0008-unsigned-releases.md) | Unsigned releases | accepted |
+| [0009](0009-eframe-version.md) | Pin eframe/egui to 0.35 | accepted |
+| [0010](0010-multiple-sources.md) | Multiple simultaneous A2DP sources | accepted |
 
 Add a new record for any behavior that intentionally differs from the upstream
 .NET implementation. Do not rewrite an accepted ADR; supersede it.

@@ -1,27 +1,30 @@
 //! The egui application window and tray integration.
 //!
-//! The window shows status, source selection, connect/reconnect, the default
-//! output, Start with Windows, and the diagnostics expander. Closing the window
-//! hides it to the tray; the tray Open item, a balloon click, and the
-//! single-instance show event raise it again. The tray Exit item terminates the
-//! application. When the tray cannot be created, the window stays visible and
-//! closing it exits normally.
+//! The window shows the aggregate status, one row per source, the default
+//! output, Start with Windows, and the diagnostics expander. Each source row
+//! shows its own state and offers Connect, Reconnect, or Disconnect, so several
+//! phones can be managed independently (ADR-0010). Closing the window hides it
+//! to the tray; the tray Open item, a balloon click, and the single-instance
+//! show event raise it again. The tray Exit item terminates the application.
+//! When the tray cannot be created, the window stays visible and closing it
+//! exits normally.
 //!
 //! The window never blocks on WinRT. `logic` polls the host and tray even while
 //! the window is hidden, so balloons and the show event still work.
 
 pub mod theme;
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
 use a2dp_core::{
-    ConnectionSnapshot, ConnectionState, DeviceRecord, FormatArg, NotificationPolicy,
-    TrayNotification, UiKey, UiStrings,
+    ConnectionSnapshot, ConnectionState, DeviceCatalog, DeviceConnectionSnapshot, DeviceRecord,
+    FormatArg, NotificationPolicy, SavedDevice, TrayNotification, UiKey, UiStrings,
 };
 use a2dp_windows::{
-    BalloonKind, Theme, ThemeReading, ThemeWatcher, Tray, TrayEvent, TrayLabels, TrayStatus,
-    current_theme, watch_themes,
+    BalloonKind, Theme, ThemeReading, ThemeWatcher, Tray, TrayDevice, TrayEvent, TrayLabels,
+    TrayStatus, current_theme, watch_themes,
 };
 use crossbeam_channel::Receiver;
 use eframe::egui;
@@ -42,12 +45,11 @@ pub const MINIMUM_SIZE: [f32; 2] = [600.0, 480.0];
 pub struct ReceiverApp {
     host: Option<AppHost>,
     strings: Arc<UiStrings>,
-    selected_id: Option<String>,
     message: Option<(String, bool)>,
     tray: Option<Tray>,
     tray_events: Receiver<TrayEvent>,
     show_events: Receiver<()>,
-    notification_policy: NotificationPolicy,
+    notifications: HashMap<String, NotificationPolicy>,
     last_tray_status: Option<TrayStatus>,
     theme: Theme,
     palette: theme::Palette,
@@ -145,16 +147,14 @@ impl ReceiverApp {
                 .request_repaint_after(Duration::from_millis(100));
         }
 
-        let selected_id = host.settings().target_device_id.clone();
         Self {
             host: Some(host),
             strings,
-            selected_id,
             message,
             tray,
             tray_events,
             show_events: forwarded_show_events,
-            notification_policy: NotificationPolicy::new(),
+            notifications: HashMap::new(),
             last_tray_status: Some(status),
             theme,
             palette,
@@ -189,9 +189,28 @@ impl ReceiverApp {
         if let Some(host) = self.host.as_mut() {
             for event in host.poll() {
                 match event {
-                    HostEvent::StateChanged(snapshot) => {
-                        let notification = self.notification_policy.evaluate(snapshot.state);
-                        notifications.push((snapshot, notification));
+                    HostEvent::ConnectionsChanged(connections) => {
+                        for connection in &connections {
+                            let policy = self
+                                .notifications
+                                .entry(connection.device.id().to_owned())
+                                .or_default();
+                            let notification = policy.evaluate(connection.snapshot.state);
+                            if notification != TrayNotification::None {
+                                notifications.push((
+                                    connection.device.clone(),
+                                    connection.snapshot.clone(),
+                                    notification,
+                                ));
+                            }
+                        }
+
+                        // A source without a session starts from scratch next
+                        // time, so a later connection raises its own balloon.
+                        let active: HashSet<&str> =
+                            connections.iter().map(|item| item.device.id()).collect();
+                        self.notifications
+                            .retain(|id, _| active.contains(id.as_str()));
                     }
                     HostEvent::DevicesChanged(_) => {}
                     HostEvent::WorkerStopped => {
@@ -201,13 +220,23 @@ impl ReceiverApp {
             }
         }
 
-        for (snapshot, notification) in notifications {
+        for (device, snapshot, notification) in notifications {
             match notification {
                 TrayNotification::Connected => {
-                    self.show_balloon(&snapshot, UiKey::NotifyConnected, BalloonKind::Info);
+                    self.show_balloon(
+                        &device,
+                        &snapshot,
+                        UiKey::NotifyConnected,
+                        BalloonKind::Info,
+                    );
                 }
                 TrayNotification::ConnectionLost => {
-                    self.show_balloon(&snapshot, UiKey::NotifyConnectionLost, BalloonKind::Warning);
+                    self.show_balloon(
+                        &device,
+                        &snapshot,
+                        UiKey::NotifyConnectionLost,
+                        BalloonKind::Warning,
+                    );
                 }
                 TrayNotification::None => {}
             }
@@ -227,6 +256,19 @@ impl ReceiverApp {
                     if let Some(error) = error {
                         let message = error.to_string();
                         self.show_tray_warning(UiKey::Reconnect, &message);
+                        self.message = Some((message, true));
+                    }
+                }
+                TrayEvent::DeviceAction { id, connect } => {
+                    let error = self.device_action(&id, connect).err();
+                    if let Some(error) = error {
+                        let message = error.to_string();
+                        let key = if connect {
+                            UiKey::Connect
+                        } else {
+                            UiKey::Disconnect
+                        };
+                        self.show_tray_warning(key, &message);
                         self.message = Some((message, true));
                     }
                 }
@@ -264,6 +306,21 @@ impl ReceiverApp {
         }
     }
 
+    fn device_action(&mut self, id: &str, connect: bool) -> Result<(), crate::app_host::HostError> {
+        let Some(host) = self.host.as_mut() else {
+            return Ok(());
+        };
+
+        if connect {
+            match device_record(host, id) {
+                Some(device) => host.select_device(&device),
+                None => Ok(()),
+            }
+        } else {
+            host.disconnect_device(id)
+        }
+    }
+
     fn process_show_events(&mut self, ctx: &egui::Context) {
         while self.show_events.try_recv().is_ok() {
             self.show_window(ctx);
@@ -292,18 +349,19 @@ impl ReceiverApp {
         ctx.request_repaint();
     }
 
-    fn show_balloon(&self, snapshot: &ConnectionSnapshot, key: UiKey, kind: BalloonKind) {
+    fn show_balloon(
+        &self,
+        device: &DeviceRecord,
+        snapshot: &ConnectionSnapshot,
+        key: UiKey,
+        kind: BalloonKind,
+    ) {
         let Some(tray) = self.tray.as_ref() else {
             return;
         };
-        let name = self
-            .host
-            .as_ref()
-            .and_then(|host| host.settings().target_device_name.as_deref())
-            .unwrap_or_default();
         let text = self
             .strings
-            .format(key, &[FormatArg::Text(name)])
+            .format(key, &[FormatArg::Text(device.name())])
             .unwrap_or_else(|_| self.strings.get(key).to_owned());
         let title = state_label(self.strings.as_ref(), snapshot.state);
         tray.show_balloon(title, text, kind);
@@ -347,7 +405,6 @@ impl eframe::App for ReceiverApp {
 
         let strings = self.strings.clone();
         let palette = self.palette;
-        let mut selected_id = self.selected_id.clone();
         let mut next_message = self.message.clone();
 
         egui::CentralPanel::default().show(ui, |ui| {
@@ -384,22 +441,19 @@ impl eframe::App for ReceiverApp {
             ui.add_space(8.0);
 
             let snapshot = host.state().clone();
-            let state = snapshot.state;
-            let target_id = host.settings().target_device_id.clone();
-            let target_name = host.settings().target_device_name.clone();
-            let has_target = target_id.as_deref().is_some_and(|id| !id.trim().is_empty());
-            let devices = host.devices().to_vec();
-            let selected_device = selected_id
-                .as_ref()
-                .and_then(|id| devices.iter().find(|device| device.id() == id).cloned());
-            let selected_text = source_text(
-                strings.as_ref(),
-                &devices,
-                selected_id.as_deref(),
-                target_name.as_deref(),
+            let rows = device_rows(
+                host.devices(),
+                &host.settings().saved_devices,
+                host.connections(),
+                host.settings().last_device_id.as_deref(),
             );
-            let automatic = automatic_status(strings.as_ref(), target_name.as_deref(), state);
-            let action = connect_button(state, has_target, selected_device.is_some());
+            let automatic = rows.iter().find(|row| row.automatic);
+            let automatic_status = automatic_status(
+                strings.as_ref(),
+                automatic.map(|row| row.device.name()),
+                automatic.and_then(|row| row.state),
+            );
+            let has_sessions = !host.connections().is_empty();
             let tray_available = self.tray.is_some();
             let mut hide_to_tray = false;
 
@@ -410,79 +464,115 @@ impl eframe::App for ReceiverApp {
                 .inner_margin(egui::Margin::same(14))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    let color = theme::tone_color(state.tone(), &palette);
+                    let color = theme::tone_color(snapshot.state.tone(), &palette);
                     ui.label(RichText::new(&snapshot.message).size(20.0).color(color));
                     ui.add_space(8.0);
-                    ui.heading(strings.get(UiKey::SourceTitle));
+                    ui.heading(strings.get(UiKey::SourcesTitle));
 
-                    let mut chosen = None;
-                    egui::ComboBox::from_id_salt("source")
-                        .selected_text(selected_text)
-                        .width(360.0)
-                        .show_ui(ui, |ui| {
-                            if devices.is_empty() {
-                                ui.label(strings.get(UiKey::SelectSource));
-                            }
-                            for device in &devices {
-                                let selected = selected_id.as_deref() == Some(device.id());
-                                if ui.selectable_label(selected, device.name()).clicked() {
-                                    chosen = Some(device.clone());
-                                }
-                            }
+                    if rows.is_empty() {
+                        ui.label(strings.get(UiKey::SelectSource));
+                    }
+
+                    for row in &rows {
+                        ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                ui.horizontal(|ui| {
+                                    ui.label(RichText::new(row.device.name()).strong());
+                                    if row.automatic {
+                                        ui.label(
+                                            RichText::new(strings.get(UiKey::AutomaticSource))
+                                                .size(11.0)
+                                                .color(palette.text_secondary),
+                                        );
+                                    }
+                                });
+                                let state_text = row_state_text(strings.as_ref(), row);
+                                let state_color =
+                                    row.state.map_or(palette.text_secondary, |state| {
+                                        theme::tone_color(state.tone(), &palette)
+                                    });
+                                ui.label(RichText::new(state_text).size(12.0).color(state_color));
+                            });
+
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if row.state.is_some() {
+                                        if ui.button(strings.get(UiKey::Disconnect)).clicked() {
+                                            match host.disconnect_device(row.device.id()) {
+                                                Ok(()) => next_message = None,
+                                                Err(error) => {
+                                                    next_message = Some((error.to_string(), true));
+                                                }
+                                            }
+                                        }
+
+                                        let busy = matches!(
+                                            row.state,
+                                            Some(
+                                                ConnectionState::Enabling
+                                                    | ConnectionState::Connecting
+                                            )
+                                        );
+                                        if ui
+                                            .add_enabled(
+                                                !busy,
+                                                egui::Button::new(strings.get(UiKey::Reconnect)),
+                                            )
+                                            .clicked()
+                                        {
+                                            match host.select_device(&row.device) {
+                                                Ok(()) => next_message = None,
+                                                Err(error) => {
+                                                    next_message = Some((error.to_string(), true));
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        let response = ui.add_enabled(
+                                            row.detected,
+                                            egui::Button::new(strings.get(UiKey::Connect)),
+                                        );
+                                        let response = if row.detected {
+                                            response
+                                        } else {
+                                            response.on_disabled_hover_text(
+                                                strings.get(UiKey::SourceNotDetected),
+                                            )
+                                        };
+                                        if response.clicked() {
+                                            match host.select_device(&row.device) {
+                                                Ok(()) => next_message = None,
+                                                Err(error) => {
+                                                    next_message = Some((error.to_string(), true));
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                            );
                         });
+                        ui.separator();
+                    }
 
-                    let automatic_color = if state == ConnectionState::Connected {
+                    let automatic_color = if automatic.and_then(|row| row.state)
+                        == Some(ConnectionState::Connected)
+                    {
                         theme::success_color(&palette)
                     } else {
                         palette.text_secondary
                     };
-                    ui.label(RichText::new(automatic).size(12.0).color(automatic_color));
+                    ui.label(
+                        RichText::new(automatic_status)
+                            .size(12.0)
+                            .color(automatic_color),
+                    );
                     ui.add_space(6.0);
 
                     ui.horizontal(|ui| {
-                        let (label, enabled, tooltip) = match action {
-                            ConnectButton::SelectSource => (
-                                strings.get(UiKey::Connect),
-                                false,
-                                Some(strings.get(UiKey::SelectSource)),
-                            ),
-                            ConnectButton::WaitingForDetection => (
-                                strings.get(UiKey::ConnectNow),
-                                false,
-                                Some(strings.get(UiKey::SourceNotDetected)),
-                            ),
-                            ConnectButton::ConnectNow => {
-                                (strings.get(UiKey::ConnectNow), true, None)
-                            }
-                            ConnectButton::Busy => {
-                                (strings.get(UiKey::ConnectingButton), false, None)
-                            }
-                            ConnectButton::Connected => {
-                                (strings.get(UiKey::Connected), false, None)
-                            }
-                        };
-                        let connect = ui.add_enabled(enabled, egui::Button::new(label));
-                        let connect = match tooltip {
-                            Some(tooltip) => connect.on_disabled_hover_text(tooltip),
-                            None => connect,
-                        };
-                        if connect.clicked()
-                            && let Some(device) = &selected_device
-                        {
-                            match host.select_device(device) {
-                                Ok(()) => next_message = None,
-                                Err(error) => next_message = Some((error.to_string(), true)),
-                            }
-                        }
-
-                        let can_reconnect = has_target
-                            && !matches!(
-                                state,
-                                ConnectionState::Enabling | ConnectionState::Connecting
-                            );
                         if ui
                             .add_enabled(
-                                can_reconnect,
+                                has_sessions,
                                 egui::Button::new(strings.get(UiKey::Reconnect)),
                             )
                             .clicked()
@@ -495,29 +585,6 @@ impl eframe::App for ReceiverApp {
                             hide_to_tray = true;
                         }
                     });
-
-                    if let Some(device) = chosen {
-                        let already_active = target_id.as_deref() == Some(device.id())
-                            && matches!(
-                                state,
-                                ConnectionState::Connected
-                                    | ConnectionState::Enabling
-                                    | ConnectionState::Connecting
-                            );
-                        if already_active {
-                            selected_id = Some(device.id().to_owned());
-                        } else {
-                            match host.select_device(&device) {
-                                Ok(()) => {
-                                    selected_id = Some(device.id().to_owned());
-                                    next_message = None;
-                                }
-                                Err(error) => {
-                                    next_message = Some((error.to_string(), true));
-                                }
-                            }
-                        }
-                    }
                 });
 
             if hide_to_tray {
@@ -576,7 +643,6 @@ impl eframe::App for ReceiverApp {
                 });
         });
 
-        self.selected_id = selected_id;
         self.message = next_message;
     }
 }
@@ -589,63 +655,91 @@ impl Drop for ReceiverApp {
     }
 }
 
-/// The primary connection action shown in the window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ConnectButton {
-    /// No source is saved or detected.
-    SelectSource,
-    /// A source is saved but Windows has not enumerated it.
-    WaitingForDetection,
-    /// A source is available and the user can force an attempt.
-    ConnectNow,
-    /// A connection attempt is in progress.
-    Busy,
-    /// The session is already open.
-    Connected,
+/// One source as shown in the window and the tray.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct DeviceRow {
+    device: DeviceRecord,
+    state: Option<ConnectionState>,
+    message: Option<String>,
+    detected: bool,
+    saved: bool,
+    automatic: bool,
 }
 
-fn connect_button(
-    state: ConnectionState,
-    has_target: bool,
-    has_selected_device: bool,
-) -> ConnectButton {
-    match state {
-        ConnectionState::Connected => ConnectButton::Connected,
-        ConnectionState::Enabling | ConnectionState::Connecting => ConnectButton::Busy,
-        _ if has_selected_device => ConnectButton::ConnectNow,
-        _ if has_target => ConnectButton::WaitingForDetection,
-        _ => ConnectButton::SelectSource,
-    }
-}
-
-fn source_text(
-    strings: &UiStrings,
+/// Merges the detected, saved, and active sources into one sorted list.
+///
+/// A saved source stays visible when Windows has not detected it, and a source
+/// with an active session stays visible even if the watcher has just removed
+/// it. Duplicate IDs collapse into one row; the detected name wins over the
+/// saved name because [`DeviceCatalog`] upserts by ID.
+fn device_rows(
     devices: &[DeviceRecord],
-    selected_id: Option<&str>,
-    saved_name: Option<&str>,
-) -> String {
-    if let Some(id) = selected_id
-        && let Some(device) = devices.iter().find(|device| device.id() == id)
-    {
-        return device.name().to_owned();
+    saved: &[SavedDevice],
+    connections: &[DeviceConnectionSnapshot],
+    last_device_id: Option<&str>,
+) -> Vec<DeviceRow> {
+    let mut catalog = DeviceCatalog::new();
+    for device in devices {
+        catalog.upsert(device.clone());
+    }
+    for device in saved {
+        catalog.upsert(device.record());
+    }
+    for connection in connections {
+        catalog.upsert(connection.device.clone());
     }
 
-    saved_name
-        .filter(|name| !name.trim().is_empty())
-        .map(str::to_owned)
-        .unwrap_or_else(|| strings.get(UiKey::SelectSource).to_owned())
+    catalog
+        .sorted()
+        .into_iter()
+        .map(|device| {
+            let connection = connections
+                .iter()
+                .find(|connection| connection.device.id() == device.id());
+            DeviceRow {
+                detected: devices.iter().any(|known| known.id() == device.id()),
+                saved: saved.iter().any(|known| known.id == device.id()),
+                automatic: last_device_id == Some(device.id()),
+                state: connection.map(|connection| connection.snapshot.state),
+                message: connection.map(|connection| connection.snapshot.message.clone()),
+                device,
+            }
+        })
+        .collect()
+}
+
+/// Finds a detected or saved source by ID.
+fn device_record(host: &AppHost, id: &str) -> Option<DeviceRecord> {
+    host.devices()
+        .iter()
+        .find(|device| device.id() == id)
+        .cloned()
+        .or_else(|| host.settings().saved_device(id).map(SavedDevice::record))
+}
+
+/// The short state text for one source row.
+fn row_state_text(strings: &UiStrings, row: &DeviceRow) -> String {
+    match row.state {
+        Some(ConnectionState::Recovering) => row
+            .message
+            .clone()
+            .unwrap_or_else(|| state_label(strings, ConnectionState::Recovering)),
+        Some(state) => state_label(strings, state),
+        None if row.saved && !row.detected => strings.get(UiKey::WaitingForDevice).to_owned(),
+        None => strings.get(UiKey::NotConnected).to_owned(),
+    }
 }
 
 fn automatic_status(
     strings: &UiStrings,
     target_name: Option<&str>,
-    state: ConnectionState,
+    target_state: Option<ConnectionState>,
 ) -> String {
     let Some(name) = target_name.filter(|name| !name.trim().is_empty()) else {
         return strings.get(UiKey::AutoConnectHint).to_owned();
     };
 
-    let key = if state == ConnectionState::Connected {
+    let key = if target_state == Some(ConnectionState::Connected) {
         UiKey::AutoConnectConnected
     } else {
         UiKey::AutoConnectOn
@@ -677,11 +771,38 @@ fn tray_labels(strings: &UiStrings) -> TrayLabels {
 }
 
 fn tray_status(host: &AppHost, strings: &UiStrings) -> TrayStatus {
+    let rows = device_rows(
+        host.devices(),
+        &host.settings().saved_devices,
+        host.connections(),
+        host.settings().last_device_id.as_deref(),
+    );
+    let names: Vec<&str> = rows.iter().map(|row| row.device.name()).collect();
+    let devices = rows
+        .iter()
+        .map(|row| TrayDevice {
+            id: row.device.id().to_owned(),
+            label: tray_device_label(strings, row),
+            connected: row.state == Some(ConnectionState::Connected),
+        })
+        .collect();
+
     TrayStatus {
         tooltip: tooltip_for(strings, host.state().state),
-        device_header: device_header_for(strings, host.settings().target_device_name.as_deref()),
+        device_header: device_header_for(strings, &names),
         startup_enabled: host.startup_enabled(),
+        devices,
     }
+}
+
+fn tray_device_label(strings: &UiStrings, row: &DeviceRow) -> String {
+    let state = row_state_text(strings, row);
+    strings
+        .format(
+            UiKey::TrayDeviceFormat,
+            &[FormatArg::Text(row.device.name()), FormatArg::Text(&state)],
+        )
+        .unwrap_or_else(|_| format!("{} ({state})", row.device.name()))
 }
 
 fn tooltip_for(strings: &UiStrings, state: ConnectionState) -> String {
@@ -691,23 +812,31 @@ fn tooltip_for(strings: &UiStrings, state: ConnectionState) -> String {
         .unwrap_or_else(|_| format!("A2DP Receiver - {label}"))
 }
 
-fn device_header_for(strings: &UiStrings, name: Option<&str>) -> String {
-    name.filter(|name| !name.trim().is_empty())
-        .and_then(|name| {
+fn device_header_for(strings: &UiStrings, names: &[&str]) -> String {
+    match names {
+        [] => strings.get(UiKey::TrayNoDevice).to_owned(),
+        [name] => strings
+            .format(UiKey::TrayDeviceHeader, &[FormatArg::Text(name)])
+            .unwrap_or_else(|_| (*name).to_owned()),
+        names => {
+            let joined = names.join(", ");
             strings
-                .format(UiKey::TrayDeviceHeader, &[FormatArg::Text(name)])
-                .ok()
-        })
-        .unwrap_or_else(|| strings.get(UiKey::TrayNoDevice).to_owned())
+                .format(UiKey::TraySourcesHeader, &[FormatArg::Text(&joined)])
+                .unwrap_or(joined)
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        ConnectButton, INITIAL_SIZE, MINIMUM_SIZE, automatic_status, connect_button,
-        device_header_for, source_text, state_label, tooltip_for, tray_labels,
+        DeviceRow, INITIAL_SIZE, MINIMUM_SIZE, automatic_status, device_header_for, device_rows,
+        row_state_text, state_label, tooltip_for, tray_device_label, tray_labels,
     };
-    use a2dp_core::{ConnectionState, DeviceRecord, Locale, UiKey, UiStrings};
+    use a2dp_core::{
+        ConnectionSnapshot, ConnectionState, DeviceConnectionSnapshot, DeviceRecord, Locale,
+        SavedDevice, UiKey, UiStrings,
+    };
 
     #[test]
     fn the_window_sizes_match_the_decisions() {
@@ -738,18 +867,16 @@ mod tests {
     }
 
     #[test]
-    fn the_tray_header_uses_the_saved_name_or_the_no_device_text() {
+    fn the_tray_header_uses_the_names_or_the_no_device_text() {
         let strings = UiStrings::english().expect("embedded English catalog");
 
+        assert_eq!(device_header_for(&strings, &["Pixel 9"]), "Source: Pixel 9");
         assert_eq!(
-            device_header_for(&strings, Some("Pixel 9")),
-            "Source: Pixel 9"
+            device_header_for(&strings, &["Pixel 9", "iPhone"]),
+            "Sources: Pixel 9, iPhone"
         );
-        assert_eq!(device_header_for(&strings, None), "No source selected");
-        assert_eq!(
-            device_header_for(&strings, Some("   ")),
-            "No source selected"
-        );
+        assert_eq!(device_header_for(&strings, &[]), "No source selected");
+        assert_eq!(device_header_for(&strings, &["   "]), "Source:    ");
     }
 
     #[test]
@@ -771,97 +898,155 @@ mod tests {
             tooltip_for(&strings, ConnectionState::Connected),
             "A2DP Receiver - Conectado"
         );
-        assert_eq!(device_header_for(&strings, Some("Pixel")), "Origem: Pixel");
+        assert_eq!(device_header_for(&strings, &["Pixel"]), "Origem: Pixel");
         assert_eq!(
-            device_header_for(&strings, None),
+            device_header_for(&strings, &["Pixel", "iPhone"]),
+            "Origens: Pixel, iPhone"
+        );
+        assert_eq!(
+            device_header_for(&strings, &[]),
             "Nenhuma origem selecionada"
         );
         assert_eq!(tray_labels(&strings).open, "Abrir");
     }
 
     #[test]
-    fn the_source_text_prefers_the_detected_name_then_the_saved_name() {
-        let strings = UiStrings::english().expect("embedded English catalog");
+    fn device_rows_merge_detected_saved_and_active_sources() {
         let devices = vec![DeviceRecord::new("id-1", "Pixel 9")];
+        let saved = vec![
+            SavedDevice::new("id-1", "Old name"),
+            SavedDevice::new("id-2", "iPhone"),
+        ];
+        let connections = vec![DeviceConnectionSnapshot::new(
+            DeviceRecord::new("id-1", "Pixel 9"),
+            ConnectionSnapshot::new(ConnectionState::Connected, "connected", 0),
+        )];
 
+        let rows = device_rows(&devices, &saved, &connections, Some("id-2"));
+
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].device.name(), "iPhone");
+        assert!(rows[0].saved);
+        assert!(!rows[0].detected);
+        assert!(rows[0].automatic);
+        assert_eq!(rows[0].state, None);
+        assert_eq!(rows[1].device.name(), "Pixel 9");
+        assert!(rows[1].detected);
+        assert!(rows[1].saved);
+        assert!(!rows[1].automatic);
+        assert_eq!(rows[1].state, Some(ConnectionState::Connected));
+    }
+
+    #[test]
+    fn a_source_with_only_a_session_is_still_listed() {
+        let connections = vec![DeviceConnectionSnapshot::new(
+            DeviceRecord::new("id-9", "Tablet"),
+            ConnectionSnapshot::new(ConnectionState::Recovering, "lost", 2),
+        )];
+
+        let rows = device_rows(&[], &[], &connections, None);
+
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].device.id(), "id-9");
+        assert!(!rows[0].detected);
+        assert!(!rows[0].saved);
+        assert_eq!(rows[0].state, Some(ConnectionState::Recovering));
+    }
+
+    #[test]
+    fn row_state_text_distinguishes_absent_saved_and_idle_sources() {
+        let strings = UiStrings::english().expect("embedded English catalog");
+        let connected = row(
+            "Pixel",
+            Some(ConnectionState::Connected),
+            Some("connected"),
+            true,
+            true,
+        );
+        let recovering = row(
+            "Pixel",
+            Some(ConnectionState::Recovering),
+            Some("Connection lost. Retrying in 5s."),
+            true,
+            true,
+        );
+        let absent = row("Pixel", None, None, false, true);
+        let idle = row("Pixel", None, None, true, true);
+
+        assert_eq!(row_state_text(&strings, &connected), "Connected");
         assert_eq!(
-            source_text(&strings, &devices, Some("id-1"), Some("Old name")),
-            "Pixel 9"
+            row_state_text(&strings, &recovering),
+            "Connection lost. Retrying in 5s."
         );
         assert_eq!(
-            source_text(&strings, &devices, Some("id-2"), Some("Saved phone")),
-            "Saved phone"
+            row_state_text(&strings, &absent),
+            strings.get(UiKey::WaitingForDevice)
         );
         assert_eq!(
-            source_text(&strings, &devices, Some("id-2"), None),
-            strings.get(UiKey::SelectSource)
-        );
-        assert_eq!(
-            source_text(&strings, &[], None, Some("   ")),
-            strings.get(UiKey::SelectSource)
+            row_state_text(&strings, &idle),
+            strings.get(UiKey::NotConnected)
         );
     }
 
     #[test]
-    fn the_connect_button_reflects_the_connection_state() {
-        assert_eq!(
-            connect_button(ConnectionState::Connected, true, true),
-            ConnectButton::Connected
+    fn the_tray_device_label_includes_the_state() {
+        let strings = UiStrings::english().expect("embedded English catalog");
+        let connected = row(
+            "Pixel",
+            Some(ConnectionState::Connected),
+            Some("connected"),
+            true,
+            true,
         );
-        assert_eq!(
-            connect_button(ConnectionState::Enabling, true, true),
-            ConnectButton::Busy
-        );
-        assert_eq!(
-            connect_button(ConnectionState::Connecting, true, true),
-            ConnectButton::Busy
-        );
-        assert_eq!(
-            connect_button(ConnectionState::WaitingForDevice, true, true),
-            ConnectButton::ConnectNow
-        );
-        assert_eq!(
-            connect_button(ConnectionState::Recovering, true, true),
-            ConnectButton::ConnectNow
-        );
-        assert_eq!(
-            connect_button(ConnectionState::WaitingForDevice, true, false),
-            ConnectButton::WaitingForDetection
-        );
-        assert_eq!(
-            connect_button(ConnectionState::Disabled, false, false),
-            ConnectButton::SelectSource
-        );
+
+        assert_eq!(tray_device_label(&strings, &connected), "Pixel (Connected)");
     }
 
     #[test]
     fn the_automatic_status_is_localized_and_state_aware() {
         let english = UiStrings::english().expect("embedded English catalog");
         assert_eq!(
-            automatic_status(&english, Some("Pixel"), ConnectionState::Connected),
+            automatic_status(&english, Some("Pixel"), Some(ConnectionState::Connected)),
             "Connected to Pixel. Automatic connection is on."
         );
         assert_eq!(
-            automatic_status(&english, Some("Pixel"), ConnectionState::Recovering),
+            automatic_status(&english, Some("Pixel"), Some(ConnectionState::Recovering)),
             "A2DP Receiver will connect Pixel automatically."
         );
         assert_eq!(
-            automatic_status(&english, None, ConnectionState::Disabled),
+            automatic_status(&english, None, None),
             "Select a source once; A2DP Receiver connects it automatically from then on."
         );
 
         let portuguese = UiStrings::load(Locale::Portuguese).expect("embedded Portuguese catalog");
         assert_eq!(
-            automatic_status(&portuguese, Some("Pixel"), ConnectionState::Connected),
+            automatic_status(&portuguese, Some("Pixel"), Some(ConnectionState::Connected)),
             "Conectado a Pixel. A conexão automática está ativada."
         );
         assert_eq!(
             automatic_status(
                 &portuguese,
                 Some("Pixel"),
-                ConnectionState::WaitingForDevice
+                Some(ConnectionState::WaitingForDevice)
             ),
             "O A2DP Receiver conectará Pixel automaticamente."
         );
+    }
+
+    fn row(
+        name: &str,
+        state: Option<ConnectionState>,
+        message: Option<&str>,
+        detected: bool,
+        saved: bool,
+    ) -> DeviceRow {
+        DeviceRow {
+            device: DeviceRecord::new("id-1", name),
+            state,
+            message: message.map(str::to_owned),
+            detected,
+            saved,
+            automatic: false,
+        }
     }
 }

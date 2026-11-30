@@ -32,10 +32,10 @@ pub use log_file::{CURRENT_LOG_FILE, DiagnosticFileSink, MAXIMUM_LOG_BYTES, PREV
 pub use notification::{NotificationPolicy, TrayNotification};
 pub use reconnect::{DEFAULT_DELAYS, ReconnectError, ReconnectPolicy};
 pub use redact::redact;
-pub use settings::{AppSettings, SettingsError, SettingsStore};
+pub use settings::{AppSettings, SavedDevice, SettingsError, SettingsStore};
 pub use state::{
     ConnectionSnapshot, ConnectionState, ConnectionStateMachine, ConnectionTone,
-    EnglishStateMessages, StateMessages,
+    DeviceConnectionSnapshot, EnglishStateMessages, StateMessages,
 };
 pub use version::{AppVersion, VersionError};
 

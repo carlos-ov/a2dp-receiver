@@ -45,6 +45,12 @@ use super::com::{ComApartment, ComError, Hresult};
 /// worker from a stuck WinRT call.
 pub const DEFAULT_OPEN_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// The default upper bound for `StartAsync`.
+///
+/// `StartAsync` normally completes immediately. The bound exists so one source
+/// with a stuck WinRT call cannot stop the worker from serving the others.
+pub const DEFAULT_START_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// The connection state Windows reports through `StateChanged`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlaybackState {
@@ -161,6 +167,25 @@ pub enum ConnectionError {
         source: Hresult,
     },
 
+    /// `StartAsync` did not finish within the timeout.
+    #[error("could not start the A2DP connection within {timeout:?}; the session was abandoned")]
+    StartTimeout {
+        /// The upper bound that expired.
+        timeout: Duration,
+    },
+
+    /// The `StartAsync` helper thread could not initialize COM.
+    #[error("the A2DP start helper could not initialize COM: {0}")]
+    StartCom(#[source] ComError),
+
+    /// The `StartAsync` helper thread could not be created.
+    #[error("could not start the A2DP start helper thread: {0}")]
+    StartHelper(#[source] std::io::Error),
+
+    /// The `StartAsync` helper thread panicked.
+    #[error("the A2DP start helper thread panicked")]
+    StartPanicked,
+
     /// The `StateChanged` handler could not be removed.
     #[error("could not detach the A2DP state handler: {source}")]
     Unregister {
@@ -264,17 +289,51 @@ impl PlaybackConnection {
         })
     }
 
-    /// Runs `StartAsync` to completion on the calling thread.
-    pub fn start(&self) -> Result<(), ConnectionError> {
-        let action: IAsyncAction =
-            self.connection
-                .StartAsync()
-                .map_err(|source| ConnectionError::Start {
-                    source: source.into(),
-                })?;
-        action.join().map_err(|source| ConnectionError::Start {
-            source: source.into(),
-        })
+    /// Runs `StartAsync` on a helper thread and waits at most `timeout`.
+    ///
+    /// A timeout abandons the handle: the state handler is detached, the helper
+    /// owns the close, and the caller must not reuse the connection.
+    pub fn start(&self, timeout: Duration) -> Result<(), ConnectionError> {
+        let (result_sender, result_receiver) = bounded(1);
+        let (ack_sender, ack_receiver) = bounded(1);
+        let connection = self.connection.clone();
+
+        let helper = std::thread::Builder::new()
+            .name("a2dp-start".to_owned())
+            .spawn(move || {
+                let result = match ComApartment::initialize_mta() {
+                    Ok(_apartment) => start_on_helper(&connection),
+                    Err(error) => Err(ConnectionError::StartCom(error)),
+                };
+
+                let acknowledged =
+                    result_sender.send(result).is_ok() && ack_receiver.recv().is_ok();
+                if !acknowledged {
+                    // The worker timed out or went away. Close on this thread so
+                    // the abandoned session does not outlive its owner.
+                    let _ = connection.Close();
+                }
+            })
+            .map_err(ConnectionError::StartHelper)?;
+
+        match result_receiver.recv_timeout(timeout) {
+            Ok(result) => {
+                let _ = ack_sender.send(());
+                let _ = helper.join();
+                result
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                self.abandon();
+                // Do not join: the helper may still be inside StartAsync and
+                // closes the abandoned connection when it returns.
+                drop(helper);
+                Err(ConnectionError::StartTimeout { timeout })
+            }
+            Err(RecvTimeoutError::Disconnected) => {
+                let _ = helper.join();
+                Err(ConnectionError::StartPanicked)
+            }
+        }
     }
 
     /// Reads the current state.
@@ -382,6 +441,18 @@ impl Drop for PlaybackConnection {
     }
 }
 
+fn start_on_helper(connection: &AudioPlaybackConnection) -> Result<(), ConnectionError> {
+    let action: IAsyncAction =
+        connection
+            .StartAsync()
+            .map_err(|source| ConnectionError::Start {
+                source: source.into(),
+            })?;
+    action.join().map_err(|source| ConnectionError::Start {
+        source: source.into(),
+    })
+}
+
 fn open_on_helper(connection: &AudioPlaybackConnection) -> OpenOutcome {
     let operation: IAsyncOperation<AudioPlaybackConnectionOpenResult> = match connection.OpenAsync()
     {
@@ -425,7 +496,7 @@ pub fn create_for(
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_OPEN_TIMEOUT, OpenStatus, PlaybackState};
+    use super::{DEFAULT_OPEN_TIMEOUT, DEFAULT_START_TIMEOUT, OpenStatus, PlaybackState};
     use windows::Media::Audio::{
         AudioPlaybackConnectionOpenResultStatus, AudioPlaybackConnectionState,
     };
@@ -485,12 +556,16 @@ mod tests {
     #[test]
     fn the_default_open_timeout_is_thirty_seconds() {
         assert_eq!(DEFAULT_OPEN_TIMEOUT.as_secs(), 30);
+        assert_eq!(DEFAULT_START_TIMEOUT.as_secs(), 30);
     }
 }
 
 #[cfg(all(test, feature = "windows-integration"))]
 mod integration_tests {
-    use super::{ConnectionError, DEFAULT_OPEN_TIMEOUT, OpenOutcome, PlaybackConnection};
+    use super::{
+        ConnectionError, DEFAULT_OPEN_TIMEOUT, DEFAULT_START_TIMEOUT, OpenOutcome,
+        PlaybackConnection,
+    };
     use crate::ComApartment;
     use crossbeam_channel::unbounded;
 
@@ -520,7 +595,9 @@ mod integration_tests {
         let (events, _receiver) = unbounded();
 
         let connection = PlaybackConnection::create(&device_id, events).expect("create connection");
-        connection.start().expect("start connection");
+        connection
+            .start(DEFAULT_START_TIMEOUT)
+            .expect("start connection");
 
         match connection.open(DEFAULT_OPEN_TIMEOUT) {
             OpenOutcome::Opened => {}

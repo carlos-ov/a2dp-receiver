@@ -116,7 +116,9 @@ orchestrates the connection.
 - Tray utility; closing the window hides it; the tray menu reopens, reconnects,
   toggles startup, and exits.
 - Single instance; a second launch raises the running window.
-- Remembers the selected source and auto-connects when it appears.
+- Remembers every source the user connects, keeps simultaneous independent
+  sessions, and auto-connects only the last used source when it appears
+  (ADR-0010).
 - Start with Windows (`HKCU\...\Run`, `--background`).
 - Retry with 1, 2, 5, 10, 20, and 30 s backoff; reconnect on device return,
   power resume, and silent-session detection.
@@ -335,10 +337,13 @@ intentionally not ported (ADR-0005).
 | Diagnostics extra height | 300 px |
 | Minimum OS | Windows 11, 10.0.22000.0 |
 
-**Settings JSON compatibility:** keep the upstream field names that still apply:
-`TargetDeviceId` and `TargetDeviceName`. Update-related fields are removed by
-ADR-0005. Unknown fields must be ignored; invalid JSON falls back to defaults and
-logs a diagnostic.
+**Settings JSON compatibility:** the current schema stores `SavedDevices` (an
+ordered list of `{ "Id", "Name" }`) and `LastDeviceId`, the only source that
+auto-connects. The legacy upstream fields `TargetDeviceId` and `TargetDeviceName`
+are still read and migrated into the list with the target as the last used
+source; see ADR-0010. Update-related fields are removed by ADR-0005. Unknown
+fields must be ignored; invalid JSON falls back to defaults and logs a
+diagnostic.
 
 **Version compatibility:** three numeric parts; optional prerelease; build
 metadata ignored; leading zeros in numeric prerelease identifiers rejected;

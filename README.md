@@ -32,7 +32,9 @@ The upstream .NET project is the behavioral reference, not a runtime dependency.
 
 - System tray utility; closing the window hides it.
 - Single instance; a second launch raises the running window.
-- Remembers the selected source and reconnects when it appears.
+- Remembers every source you connect and keeps simultaneous independent
+  sessions; only the last used source reconnects automatically.
+- Per-source rows and tray entries with Connect, Reconnect, and Disconnect.
 - Start with Windows, optional background launch.
 - Reconnect backoff of 1, 2, 5, 10, 20, and 30 seconds.
 - Health watchdog and recovery from silent sessions.

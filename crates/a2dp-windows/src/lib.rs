@@ -41,8 +41,8 @@ pub mod watcher;
 
 #[cfg(windows)]
 pub use a2dp::{
-    ConnectionError, ConnectionEvent, DEFAULT_OPEN_TIMEOUT, OpenOutcome, OpenStatus,
-    PlaybackConnection, PlaybackState, create_for,
+    ConnectionError, ConnectionEvent, DEFAULT_OPEN_TIMEOUT, DEFAULT_START_TIMEOUT, OpenOutcome,
+    OpenStatus, PlaybackConnection, PlaybackState, create_for,
 };
 #[cfg(windows)]
 pub use audio_endpoint::{
@@ -83,7 +83,7 @@ pub use theme::{
     current_theme, watch_themes,
 };
 #[cfg(windows)]
-pub use tray::{BalloonKind, Tray, TrayError, TrayEvent, TrayLabels, TrayStatus};
+pub use tray::{BalloonKind, Tray, TrayDevice, TrayError, TrayEvent, TrayLabels, TrayStatus};
 #[cfg(windows)]
 pub use watcher::{
     EndpointEvent, EndpointWatcher, IS_CONNECTED_PROPERTY, SourceEvent, SourceWatcher,

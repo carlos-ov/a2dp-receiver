@@ -15,9 +15,12 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 | Reconnect | 1, 2, 5, 10, 20, 30 s backoff, 30 s cap | CORE-04 | done |
 | Health policy | 2 consecutive strikes, reset on a healthy observation | CORE-05 | done |
 | Health watchdog | 10 s interval, kick throttle 2 s | APP-01 | done |
-| Worker actor | Generation, retry, watchdog, kick, open timeout, shutdown | APP-01 | done |
-| App host | Settings gate, auto-connect, endpoint, startup, shutdown | APP-02 | done |
-| Notifications | One balloon on connect, one on first loss | CORE-06 | done |
+| Worker actor | Per source: generation, retry, watchdog, kick, open timeout; shutdown | APP-01 | done |
+| App host | Settings gate, last-used auto-connect, endpoint, startup, shutdown | APP-02 | done |
+| Notifications | One balloon per source on connect, one on first loss | CORE-06 | done |
+| Multiple sources | Simultaneous independent A2DP sessions | ADR-0010 | done (code) |
+| Saved sources | Ordered list plus the last used source | ADR-0010 | done |
+| Per-source UI/tray | One row and one tray entry per source | ADR-0010 | done |
 | Diagnostics ring | 500 entries, timestamped, copyable report | CORE-07 | done |
 | Redaction | Device IDs and user paths in the copyable report | APP-04 | done |
 | Log file | 2 MiB rotation, bounded writer | CORE-07 | done |
@@ -90,14 +93,25 @@ cite the upstream file or test it reproduces. Differences require an ADR.
   `Closed`; the drain of `StateChanged` events still marks a session that closed
   during open as a failure, matching upstream. This avoids discarding a valid
   asynchronous open before its state event arrives.
-- The host auto-connect runs once per process for the saved source. The worker
-  keeps the target and handles later source re-adds, so device-list churn cannot
+- The host auto-connect runs once per process for the last used source. The worker
+  keeps that source and handles later source re-adds, so device-list churn cannot
   reset the reconnect backoff. A manual Reconnect still restarts the attempt.
-- The window keeps the saved source visible when Windows has not enumerated it,
+- The application manages multiple simultaneous sources (ADR-0010), which the
+  upstream single-target controller does not. Settings store an ordered
+  `SavedDevices` list plus `LastDeviceId`; the legacy `TargetDeviceId` and
+  `TargetDeviceName` fields are migrated on load. Each source has its own
+  connection, state machine, retry schedule, watchdog strikes, and notification
+  policy. Only the last used source connects automatically; the others wait for
+  an explicit action. The window shows one row per source with Connect,
+  Reconnect, and Disconnect, and the tray rebuilds a per-source menu on each
+  open. The aggregate snapshot prefers a connected source, then the highest
+  retry attempt, then the last used source. `StartAsync` is bounded at 30 s for
+  the same reason as `OpenAsync`.
+- The window keeps every saved source visible when Windows has not enumerated it,
   connects a source as soon as the user picks it in the source list, and disables
   the primary connect action while a session is being opened or is already open.
-  It also states whether the automatic connection is on. This is a UI-only
-  change: the host and worker keep the upstream auto-connect and retry rules.
+  It also states which source connects automatically. This is a UI-only change:
+  the host and worker keep the upstream auto-connect and retry rules per source.
 - A non-success `OpenAsync` status logs the `ExtendedError` HRESULT when Windows
   provides one.
 - The app host is synchronous and poll-based: the UI calls `poll` each frame for

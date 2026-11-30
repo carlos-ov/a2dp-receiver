@@ -24,7 +24,8 @@ a2dp-app -> a2dp-windows -> a2dp-core
 | Thread | Owns | Notes |
 | --- | --- | --- |
 | UI (main) | `AppHost`, egui, tray handle | Polls worker/tray/show events; never blocks on WinRT. |
-| Worker | `AudioPlaybackConnection`, watchers, selected source, generation, retries, watchdog | Initializes MTA; the only owner of WinRT connection state. |
+| Worker | Per-source `AudioPlaybackConnection`, watchers, generations, retries, watchdogs | Initializes MTA; the only owner of WinRT connection state. |
+| Start helper | Cloned connection | Runs `StartAsync` with a timeout; a stuck session is abandoned and closed by the helper. |
 | Open helper | Cloned connection | Runs `OpenAsync`; the worker waits with a timeout and abandons a stuck session. |
 | Endpoint helper | Short-lived MTA | Resolves the default render endpoint without requiring the UI thread to initialize COM. |
 | Tray | Hidden window, menu, icon, balloons | `Shell_NotifyIconW` message loop; sends typed events. |
@@ -41,8 +42,9 @@ the platform callbacks send channel messages.
 - `ConnectionStateMachine` publishes immutable `ConnectionSnapshot` values.
 - `DeviceCatalog` keeps ID-keyed records; `sorted()` returns a name-sorted
   snapshot.
-- The worker emits `StateChanged`, `DevicesChanged`, and `Stopped`.
-- The host applies settings, auto-connect, endpoints, startup, and redacted
+- The worker emits `ConnectionsChanged`, `DevicesChanged`, and `Stopped`. Every
+  source has its own state machine, generation, retry schedule, and watchdog. The
+  host applies settings, last-used auto-connect, endpoints, startup, and redacted
   diagnostics; the UI polls it and forwards user actions.
 
 ## Error model
@@ -65,10 +67,11 @@ the platform callbacks send channel messages.
 ## UI and tray
 
 - egui 0.35 with the glow backend (ADR-0009).
-- The window shows status, source, connect/reconnect, output, startup, and a
-  redacted diagnostics copy. Closing hides to the tray when the tray exists.
-- The tray menu supplies Open, Reconnect, Start with Windows, and Exit; balloons
-  follow `NotificationPolicy`.
+- The window shows the aggregate status, one row per source with Connect,
+  Reconnect, and Disconnect, the default output, startup, and a redacted
+  diagnostics copy. Closing hides to the tray when the tray exists.
+- The tray menu supplies Open, Reconnect, Start with Windows, Exit, and one entry
+  per source; balloons follow a per-source `NotificationPolicy`.
 - Locale and palette come from Windows; unsupported locales fall back to English.
 
 ## Release

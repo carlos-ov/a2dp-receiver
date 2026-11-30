@@ -1,10 +1,13 @@
 //! Application settings and their JSON persistence.
 //!
-//! This is a Rust port of `BluetoothAudioReceiver.Core.AppSettings` and
-//! `SettingsStore` from the upstream .NET project. The behavior that matters is
-//! preserved:
+//! This started as a Rust port of `BluetoothAudioReceiver.Core.AppSettings` and
+//! `SettingsStore` from the upstream .NET project. The single-target schema was
+//! extended for multiple simultaneous sources by ADR-0010.
 //!
-//! - the upstream field names `TargetDeviceId` and `TargetDeviceName`;
+//! The behavior that matters is preserved:
+//!
+//! - the upstream field names `TargetDeviceId` and `TargetDeviceName` are still
+//!   read and migrated into the saved-source list;
 //! - unknown fields are ignored, so an upstream file still loads;
 //! - a missing file, invalid JSON, or an unreadable file returns defaults and
 //!   records a diagnostic (a missing file is not an error);
@@ -22,6 +25,7 @@
 //! The store is synchronous. The application calls it from the worker or another
 //! background thread so file I/O never runs on the UI thread.
 
+use crate::device::DeviceRecord;
 use crate::diagnostics::DiagnosticsSink;
 use serde::de::{IgnoredAny, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -32,17 +36,93 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use thiserror::Error;
 
+/// One source remembered across launches.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedDevice {
+    /// The Windows device ID.
+    #[serde(rename = "Id", default)]
+    pub id: String,
+
+    /// The display name remembered when the source was last seen.
+    #[serde(rename = "Name", default)]
+    pub name: String,
+}
+
+impl SavedDevice {
+    /// Creates a saved source.
+    pub fn new(id: impl Into<String>, name: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+        }
+    }
+
+    /// Converts the entry back into a source record.
+    pub fn record(&self) -> DeviceRecord {
+        DeviceRecord::new(&self.id, &self.name)
+    }
+}
+
 /// The persisted application settings.
+///
+/// `SavedDevices` is the list the window shows even when Windows has not
+/// enumerated a source. `LastDeviceId` is the only source that connects
+/// automatically; every other saved source waits for an explicit action
+/// (ADR-0010).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct AppSettings {
-    /// The paired source the user selected.
-    #[serde(rename = "TargetDeviceId")]
-    pub target_device_id: Option<String>,
+    /// Every source the user has connected or selected.
+    #[serde(rename = "SavedDevices")]
+    pub saved_devices: Vec<SavedDevice>,
 
-    /// Remembered so the tray can name the source before the device watcher
-    /// enumerates it.
-    #[serde(rename = "TargetDeviceName")]
-    pub target_device_name: Option<String>,
+    /// The source that reconnects automatically.
+    #[serde(rename = "LastDeviceId")]
+    pub last_device_id: Option<String>,
+}
+
+impl AppSettings {
+    /// Remembers `device` and makes it the source that reconnects automatically.
+    ///
+    /// An existing entry with the same ID keeps its position and receives the
+    /// latest display name.
+    pub fn remember_device(&mut self, device: &DeviceRecord) {
+        let id = device.id().trim();
+        if id.is_empty() {
+            return;
+        }
+
+        let name = device.name().trim();
+        let name = if name.is_empty() { id } else { name };
+
+        if let Some(existing) = self.saved_devices.iter_mut().find(|saved| saved.id == id) {
+            existing.name = name.to_owned();
+        } else {
+            self.saved_devices
+                .push(SavedDevice::new(id, name.to_owned()));
+        }
+
+        self.last_device_id = Some(id.to_owned());
+    }
+
+    /// Returns the saved entry for `id`, if any.
+    pub fn saved_device(&self, id: &str) -> Option<&SavedDevice> {
+        self.saved_devices.iter().find(|saved| saved.id == id)
+    }
+
+    /// Returns the source that reconnects automatically.
+    pub fn last_device(&self) -> Option<&SavedDevice> {
+        let id = self.last_device_id.as_deref()?;
+        self.saved_device(id)
+    }
+
+    /// Stops automatic reconnection when `id` was the last source.
+    ///
+    /// The entry stays saved so the user can connect it again.
+    pub fn clear_last_device(&mut self, id: &str) {
+        if self.last_device_id.as_deref() == Some(id) {
+            self.last_device_id = None;
+        }
+    }
 }
 
 impl<'de> Deserialize<'de> for AppSettings {
@@ -65,16 +145,24 @@ impl<'de> Deserialize<'de> for AppSettings {
             {
                 // System.Text.Json keeps the last value for a duplicate property.
                 // Option<Option<T>> distinguishes "absent" from "present but null".
-                let mut target_device_id: Option<Option<String>> = None;
-                let mut target_device_name: Option<Option<String>> = None;
+                let mut saved_devices: Option<Option<Vec<SavedDevice>>> = None;
+                let mut last_device_id: Option<Option<String>> = None;
+                let mut legacy_device_id: Option<Option<String>> = None;
+                let mut legacy_device_name: Option<Option<String>> = None;
 
                 while let Some(key) = map.next_key::<String>()? {
                     match key.as_str() {
+                        "SavedDevices" => {
+                            saved_devices = Some(map.next_value::<Option<Vec<SavedDevice>>>()?);
+                        }
+                        "LastDeviceId" => {
+                            last_device_id = Some(map.next_value::<Option<String>>()?);
+                        }
                         "TargetDeviceId" => {
-                            target_device_id = Some(map.next_value::<Option<String>>()?);
+                            legacy_device_id = Some(map.next_value::<Option<String>>()?);
                         }
                         "TargetDeviceName" => {
-                            target_device_name = Some(map.next_value::<Option<String>>()?);
+                            legacy_device_name = Some(map.next_value::<Option<String>>()?);
                         }
                         _ => {
                             map.next_value::<IgnoredAny>()?;
@@ -82,9 +170,47 @@ impl<'de> Deserialize<'de> for AppSettings {
                     }
                 }
 
+                let legacy_id = legacy_device_id
+                    .flatten()
+                    .map(|id| id.trim().to_owned())
+                    .filter(|id| !id.is_empty());
+                let legacy_name = legacy_device_name
+                    .flatten()
+                    .map(|name| name.trim().to_owned())
+                    .filter(|name| !name.is_empty());
+
+                let has_saved_devices = saved_devices.is_some();
+                let mut devices = match saved_devices {
+                    Some(Some(devices)) => normalize_saved_devices(devices),
+                    Some(None) | None => Vec::new(),
+                };
+
+                // A file written by the single-target version has no
+                // `SavedDevices`; migrate its target into the list.
+                if !has_saved_devices && let Some(id) = &legacy_id {
+                    devices.push(SavedDevice::new(
+                        id,
+                        legacy_name.clone().unwrap_or_else(|| id.clone()),
+                    ));
+                }
+
+                let last = match last_device_id {
+                    Some(value) => value,
+                    None => legacy_id.clone(),
+                }
+                .map(|id| id.trim().to_owned())
+                .filter(|id| !id.is_empty());
+
+                // Keep the invariant that the automatic source is in the list.
+                if let Some(id) = &last
+                    && !devices.iter().any(|saved| saved.id == *id)
+                {
+                    devices.push(SavedDevice::new(id.clone(), id.clone()));
+                }
+
                 Ok(AppSettings {
-                    target_device_id: target_device_id.unwrap_or_default(),
-                    target_device_name: target_device_name.unwrap_or_default(),
+                    saved_devices: devices,
+                    last_device_id: last,
                 })
             }
         }
@@ -93,6 +219,27 @@ impl<'de> Deserialize<'de> for AppSettings {
         // struct would accept a JSON array as a positional field list.
         deserializer.deserialize_map(AppSettingsVisitor)
     }
+}
+
+fn normalize_saved_devices(devices: Vec<SavedDevice>) -> Vec<SavedDevice> {
+    let mut normalized: Vec<SavedDevice> = Vec::with_capacity(devices.len());
+
+    for device in devices {
+        let id = device.id.trim();
+        if id.is_empty() {
+            continue;
+        }
+        let name = device.name.trim();
+        let name = if name.is_empty() { id } else { name };
+
+        if let Some(existing) = normalized.iter_mut().find(|saved| saved.id == id) {
+            existing.name = name.to_owned();
+        } else {
+            normalized.push(SavedDevice::new(id, name.to_owned()));
+        }
+    }
+
+    normalized
 }
 
 /// A failure while writing the settings file.
@@ -245,7 +392,10 @@ fn temporary_path(path: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppSettings, DiagnosticsSink, SettingsError, SettingsStore, temporary_path};
+    use super::{
+        AppSettings, DiagnosticsSink, SavedDevice, SettingsError, SettingsStore, temporary_path,
+    };
+    use crate::device::DeviceRecord;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -311,6 +461,17 @@ mod tests {
         (store, diagnostics)
     }
 
+    fn saved(id: &str, name: &str) -> SavedDevice {
+        SavedDevice::new(id, name)
+    }
+
+    fn settings_with(id: &str, name: &str) -> AppSettings {
+        AppSettings {
+            saved_devices: vec![saved(id, name)],
+            last_device_id: Some(id.to_owned()),
+        }
+    }
+
     #[test]
     fn first_run_returns_defaults() {
         let directory = TestDirectory::new();
@@ -321,13 +482,13 @@ mod tests {
 
         assert!(!path.exists());
         assert_eq!(settings, AppSettings::default());
-        assert_eq!(settings.target_device_id, None);
-        assert_eq!(settings.target_device_name, None);
+        assert!(settings.saved_devices.is_empty());
+        assert_eq!(settings.last_device_id, None);
         assert!(diagnostics.entries().is_empty());
     }
 
     #[test]
-    fn loads_legacy_json_and_ignores_removed_properties() {
+    fn loads_legacy_json_and_migrates_the_single_target() {
         let directory = TestDirectory::new();
         let path = directory.settings_path();
         fs::write(
@@ -343,16 +504,16 @@ mod tests {
 
         let settings = store.load();
 
-        assert_eq!(settings.target_device_id.as_deref(), Some("device-id"));
         assert_eq!(
-            settings.target_device_name.as_deref(),
-            Some("Old phone name")
+            settings.saved_devices,
+            vec![saved("device-id", "Old phone name")]
         );
+        assert_eq!(settings.last_device_id.as_deref(), Some("device-id"));
         assert!(diagnostics.entries().is_empty());
     }
 
     #[test]
-    fn settings_file_written_without_the_device_name_still_loads() {
+    fn a_legacy_target_without_a_name_uses_the_id() {
         let directory = TestDirectory::new();
         let path = directory.settings_path();
         fs::write(&path, r#"{ "TargetDeviceId": "device-id" }"#).expect("write settings");
@@ -360,24 +521,151 @@ mod tests {
 
         let settings = store.load();
 
-        assert_eq!(settings.target_device_id.as_deref(), Some("device-id"));
-        assert_eq!(settings.target_device_name, None);
+        assert_eq!(
+            settings.saved_devices,
+            vec![saved("device-id", "device-id")]
+        );
+        assert_eq!(settings.last_device_id.as_deref(), Some("device-id"));
     }
 
     #[test]
-    fn device_name_round_trips() {
+    fn a_blank_legacy_target_is_ignored() {
+        let directory = TestDirectory::new();
+        let path = directory.settings_path();
+        fs::write(
+            &path,
+            r#"{ "TargetDeviceId": "   ", "TargetDeviceName": "Phone" }"#,
+        )
+        .expect("write settings");
+        let (store, _diagnostics) = store(&path);
+
+        let settings = store.load();
+
+        assert!(settings.saved_devices.is_empty());
+        assert_eq!(settings.last_device_id, None);
+    }
+
+    #[test]
+    fn the_new_schema_round_trips() {
         let directory = TestDirectory::new();
         let path = directory.settings_path();
         let (store, _diagnostics) = store(&path);
         let expected = AppSettings {
-            target_device_id: Some("device-id".to_owned()),
-            target_device_name: Some("Phone".to_owned()),
+            saved_devices: vec![saved("id-1", "Pixel"), saved("id-2", "iPhone")],
+            last_device_id: Some("id-2".to_owned()),
         };
 
         store.save(&expected).expect("save settings");
         let settings = store.load();
 
         assert_eq!(settings, expected);
+    }
+
+    #[test]
+    fn duplicate_saved_devices_keep_the_last_name_and_position() {
+        let directory = TestDirectory::new();
+        let path = directory.settings_path();
+        fs::write(
+            &path,
+            r#"{
+  "SavedDevices": [
+    { "Id": "id-1", "Name": "Old" },
+    { "Id": "id-2", "Name": "Other" },
+    { "Id": "id-1", "Name": "New" }
+  ],
+  "LastDeviceId": "id-2"
+}"#,
+        )
+        .expect("write settings");
+        let (store, _diagnostics) = store(&path);
+
+        let settings = store.load();
+
+        assert_eq!(
+            settings.saved_devices,
+            vec![saved("id-1", "New"), saved("id-2", "Other")]
+        );
+        assert_eq!(settings.last_device_id.as_deref(), Some("id-2"));
+    }
+
+    #[test]
+    fn a_saved_device_without_an_id_is_skipped() {
+        let directory = TestDirectory::new();
+        let path = directory.settings_path();
+        fs::write(
+            &path,
+            r#"{ "SavedDevices": [ { "Name": "No id" }, { "Id": "id-1" } ] }"#,
+        )
+        .expect("write settings");
+        let (store, _diagnostics) = store(&path);
+
+        let settings = store.load();
+
+        assert_eq!(settings.saved_devices, vec![saved("id-1", "id-1")]);
+    }
+
+    #[test]
+    fn a_last_device_outside_the_list_is_added() {
+        let directory = TestDirectory::new();
+        let path = directory.settings_path();
+        fs::write(&path, r#"{ "SavedDevices": [], "LastDeviceId": "id-9" }"#)
+            .expect("write settings");
+        let (store, _diagnostics) = store(&path);
+
+        let settings = store.load();
+
+        assert_eq!(settings.saved_devices, vec![saved("id-9", "id-9")]);
+        assert_eq!(settings.last_device_id.as_deref(), Some("id-9"));
+    }
+
+    #[test]
+    fn remembering_a_device_updates_the_name_and_last_source() {
+        let mut settings = AppSettings {
+            saved_devices: vec![saved("id-1", "Old"), saved("id-2", "Other")],
+            last_device_id: Some("id-2".to_owned()),
+        };
+
+        settings.remember_device(&DeviceRecord::new("id-1", "New"));
+
+        assert_eq!(
+            settings.saved_devices,
+            vec![saved("id-1", "New"), saved("id-2", "Other")]
+        );
+        assert_eq!(settings.last_device_id.as_deref(), Some("id-1"));
+    }
+
+    #[test]
+    fn remembering_a_blank_device_does_nothing() {
+        let mut settings = AppSettings::default();
+
+        settings.remember_device(&DeviceRecord::new("  ", "Phone"));
+
+        assert!(settings.saved_devices.is_empty());
+        assert_eq!(settings.last_device_id, None);
+    }
+
+    #[test]
+    fn clearing_the_last_source_keeps_the_saved_entry() {
+        let mut settings = settings_with("id-1", "Pixel");
+
+        settings.clear_last_device("id-1");
+
+        assert_eq!(settings.saved_devices, vec![saved("id-1", "Pixel")]);
+        assert_eq!(settings.last_device_id, None);
+        assert!(settings.last_device().is_none());
+    }
+
+    #[test]
+    fn clearing_another_source_keeps_the_last_source() {
+        let mut settings = settings_with("id-1", "Pixel");
+
+        settings.clear_last_device("id-2");
+
+        assert_eq!(settings.last_device_id.as_deref(), Some("id-1"));
+        assert_eq!(
+            settings.last_device().map(SavedDevice::record),
+            Some(DeviceRecord::new("id-1", "Pixel"))
+        );
     }
 
     #[test]
@@ -426,7 +714,8 @@ mod tests {
         fs::write(
             &path,
             r#"{
-  "TargetDeviceId": "device-id",
+  "SavedDevices": [ { "Id": "id-1", "Name": "Pixel", "Future": true } ],
+  "LastDeviceId": "id-1",
   "StartWithWindows": true,
   "FutureSettings": { "nested": 1 }
 }"#,
@@ -436,7 +725,7 @@ mod tests {
 
         let settings = store.load();
 
-        assert_eq!(settings.target_device_id.as_deref(), Some("device-id"));
+        assert_eq!(settings, settings_with("id-1", "Pixel"));
         assert!(diagnostics.entries().is_empty());
     }
 
@@ -464,7 +753,7 @@ mod tests {
 
         let settings = store.load();
 
-        assert_eq!(settings.target_device_id.as_deref(), Some("device-id"));
+        assert_eq!(settings.last_device_id.as_deref(), Some("device-id"));
         assert!(diagnostics.entries().is_empty());
     }
 
@@ -485,16 +774,13 @@ mod tests {
     fn duplicate_properties_use_the_last_value() {
         let directory = TestDirectory::new();
         let path = directory.settings_path();
-        fs::write(
-            &path,
-            r#"{"TargetDeviceId":"first","TargetDeviceId":"second"}"#,
-        )
-        .expect("write settings");
+        fs::write(&path, r#"{"LastDeviceId":"first","LastDeviceId":"second"}"#)
+            .expect("write settings");
         let (store, diagnostics) = store(&path);
 
         let settings = store.load();
 
-        assert_eq!(settings.target_device_id.as_deref(), Some("second"));
+        assert_eq!(settings.last_device_id.as_deref(), Some("second"));
         assert!(diagnostics.entries().is_empty());
     }
 
@@ -502,13 +788,13 @@ mod tests {
     fn a_duplicate_property_can_reset_to_null() {
         let directory = TestDirectory::new();
         let path = directory.settings_path();
-        fs::write(&path, r#"{"TargetDeviceId":"first","TargetDeviceId":null}"#)
+        fs::write(&path, r#"{"LastDeviceId":"first","LastDeviceId":null}"#)
             .expect("write settings");
         let (store, diagnostics) = store(&path);
 
         let settings = store.load();
 
-        assert_eq!(settings.target_device_id, None);
+        assert_eq!(settings.last_device_id, None);
         assert!(diagnostics.entries().is_empty());
     }
 
@@ -517,10 +803,7 @@ mod tests {
         let directory = TestDirectory::new();
         let path = directory.settings_path();
         let (store, _diagnostics) = store(&path);
-        let expected = AppSettings {
-            target_device_id: Some("device-id".to_owned()),
-            target_device_name: Some("Teléfono 📱".to_owned()),
-        };
+        let expected = settings_with("device-id", "Teléfono 📱");
 
         store.save(&expected).expect("save settings");
 
@@ -532,10 +815,7 @@ mod tests {
         let directory = TestDirectory::new();
         let path = directory.path.join("nested").join("settings.json");
         let (store, _diagnostics) = store(&path);
-        let expected = AppSettings {
-            target_device_id: Some("device-id".to_owned()),
-            ..AppSettings::default()
-        };
+        let expected = settings_with("device-id", "Phone");
 
         store.save(&expected).expect("save settings");
 
@@ -550,39 +830,33 @@ mod tests {
         let (store, _diagnostics) = store(&path);
 
         store
-            .save(&AppSettings {
-                target_device_id: Some("first".to_owned()),
-                ..AppSettings::default()
-            })
+            .save(&settings_with("first", "First"))
             .expect("save first settings");
         store
-            .save(&AppSettings {
-                target_device_id: Some("second".to_owned()),
-                ..AppSettings::default()
-            })
+            .save(&settings_with("second", "Second"))
             .expect("save second settings");
 
-        assert_eq!(store.load().target_device_id.as_deref(), Some("second"));
+        assert_eq!(store.load().last_device_id.as_deref(), Some("second"));
         assert!(!temporary_path(&path).exists());
     }
 
     #[test]
-    fn serialized_json_uses_the_upstream_field_names() {
+    fn serialized_json_uses_the_new_field_names() {
         let directory = TestDirectory::new();
         let path = directory.settings_path();
         let (store, _diagnostics) = store(&path);
 
         store
-            .save(&AppSettings {
-                target_device_id: Some("device-id".to_owned()),
-                target_device_name: Some("Phone".to_owned()),
-            })
+            .save(&settings_with("device-id", "Phone"))
             .expect("save settings");
         let json = fs::read_to_string(&path).expect("read settings");
 
-        assert!(json.contains("\"TargetDeviceId\""));
-        assert!(json.contains("\"TargetDeviceName\""));
-        assert!(!json.contains("target_device_id"));
+        assert!(json.contains("\"SavedDevices\""));
+        assert!(json.contains("\"LastDeviceId\""));
+        assert!(json.contains("\"Id\""));
+        assert!(json.contains("\"Name\""));
+        assert!(!json.contains("\"TargetDeviceId\""));
+        assert!(!json.contains("\"TargetDeviceName\""));
         assert!(!json.contains("UpdateNotificationsEnabled"));
     }
 
@@ -616,10 +890,7 @@ mod tests {
                 let barrier = Arc::clone(&barrier);
                 thread::spawn(move || {
                     barrier.wait();
-                    store.save(&AppSettings {
-                        target_device_id: Some(format!("device-{index}")),
-                        ..AppSettings::default()
-                    })
+                    store.save(&settings_with(&format!("device-{index}"), "Phone"))
                 })
             })
             .collect();
@@ -634,7 +905,7 @@ mod tests {
         let saved = store.load();
         assert!(
             saved
-                .target_device_id
+                .last_device_id
                 .as_deref()
                 .is_some_and(|id| id.starts_with("device-"))
         );

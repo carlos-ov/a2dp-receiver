@@ -17,6 +17,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::device::DeviceRecord;
+
 /// The connection lifecycle, in the same declaration order as upstream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ConnectionState {
@@ -91,6 +93,26 @@ impl ConnectionSnapshot {
             message: message.into(),
             retry_attempt,
         }
+    }
+}
+
+/// The connection state of one source.
+///
+/// The worker keeps one state machine per source so two phones can connect at
+/// the same time without sharing a generation, a retry counter, or a snapshot
+/// (ADR-0010).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceConnectionSnapshot {
+    /// The source this snapshot belongs to.
+    pub device: DeviceRecord,
+    /// The source's lifecycle state and message.
+    pub snapshot: ConnectionSnapshot,
+}
+
+impl DeviceConnectionSnapshot {
+    /// Creates a per-source snapshot.
+    pub fn new(device: DeviceRecord, snapshot: ConnectionSnapshot) -> Self {
+        Self { device, snapshot }
     }
 }
 
@@ -456,5 +478,18 @@ mod tests {
         let right = ConnectionSnapshot::new(ConnectionState::Connected, "message", 0);
 
         assert_eq!(left, right);
+    }
+
+    #[test]
+    fn device_snapshots_keep_the_source_and_state_together() {
+        use crate::device::DeviceRecord;
+
+        let snapshot = super::DeviceConnectionSnapshot::new(
+            DeviceRecord::new("id-1", "Pixel"),
+            ConnectionSnapshot::new(ConnectionState::Connected, "message", 0),
+        );
+
+        assert_eq!(snapshot.device.id(), "id-1");
+        assert_eq!(snapshot.snapshot.state, ConnectionState::Connected);
     }
 }

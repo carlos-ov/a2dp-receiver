@@ -57,6 +57,31 @@ the console excerpt to the signed hardware note.
 | Stuck open | Simulate or observe a stuck open | Worker survives, session abandoned |
 | Second launch | Start the app twice | Existing window is raised, no second instance |
 
+## M3b: Multiple simultaneous sources (ADR-0010)
+
+Preconditions: two paired phones with A2DP, both reachable, one default output,
+and the application started with at least one source saved.
+
+| Test | Action | Pass criteria |
+| --- | --- | --- |
+| Save two sources | Connect phone A, then phone B from the app | Both appear as saved rows and in the tray menu |
+| Simultaneous audio | Play audio from A, then start B | Both sessions report Connected; Windows mixes both into the default output |
+| Independent state | Stop audio or disconnect A | A recovers or disconnects; B stays Connected and audible |
+| Last used only | Restart the app | Only the last used source connects automatically; the other waits |
+| Manual second | Connect the other source from its row or tray entry | It connects without disturbing the automatic source |
+| Range loss | Walk away with A until it drops | Only A retries with 1/2/5/10/20/30 s; B is unaffected |
+| Phone return | Bring A back | A reconnects; no duplicate session for B |
+| Ten toggles | Toggle Bluetooth on one phone ten times | No duplicate sessions, no orphaned handles, other source stable |
+| Interference | Alternate which phone starts first; restart each phone | No mutual disconnects or reconnect loops |
+| Disconnect one | Disconnect B from the app | B stops retrying but stays saved; A stays connected |
+| Tray actions | Use the tray entry for each source | The chosen source connects or disconnects; the other is untouched |
+| Per-source balloons | Force one outage at a time | One balloon per affected source, not per retry and not duplicated |
+| Reconnect all | Use the global Reconnect item | Every active session restarts once |
+
+Record both phone models, which one was last used, and the exact state sequence
+for each source. A pass requires simultaneous audio and no cross-source
+disconnect.
+
 ## M4: Platform services
 
 - Startup value appears, survives reboot, and is removed on toggle off.
@@ -68,7 +93,9 @@ the console excerpt to the signed hardware note.
 
 ## M5: UI and tray
 
-- Tray menu: open, reconnect, startup toggle, exit.
+- Tray menu: open, reconnect, startup toggle, exit, plus one entry per source.
+- A source entry connects or disconnects only that source; the header lists the
+  visible sources.
 - One balloon per outage, not one per retry.
 - Tooltip follows state and is at most 63 characters.
 - Closing the window hides it; exit from the tray terminates cleanly.

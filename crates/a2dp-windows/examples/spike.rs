@@ -16,8 +16,8 @@ use std::time::{Duration, Instant};
 
 use a2dp_core::DeviceCatalog;
 use a2dp_windows::{
-    ComApartment, ConnectionEvent, DEFAULT_OPEN_TIMEOUT, OpenOutcome, PlaybackConnection,
-    SourceEvent, SourceWatcher,
+    ComApartment, ConnectionEvent, DEFAULT_OPEN_TIMEOUT, DEFAULT_START_TIMEOUT, OpenOutcome,
+    PlaybackConnection, SourceEvent, SourceWatcher,
 };
 use crossbeam_channel::{RecvTimeoutError, unbounded};
 
@@ -73,7 +73,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let (event_sender, event_receiver) = unbounded();
     let connection = PlaybackConnection::create(device.id(), event_sender)?;
-    connection.start()?;
+    connection.start(DEFAULT_START_TIMEOUT)?;
     println!("Opening {} ...", device.name());
 
     match connection.open(DEFAULT_OPEN_TIMEOUT) {

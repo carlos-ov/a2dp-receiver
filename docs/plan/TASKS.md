@@ -18,7 +18,7 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
   connect/disconnect/range/toggle hardware matrix is pending.
 - M4 Platform services: **code done; manual checks pending**. WIN-01..11 are
   complete; registry/startup/power/log checks remain.
-- M5 UI, tray, i18n: **code done; visual checks pending**. APP-03..APP-06 are
+- M5 UI, tray, i18n: **code done; visual checks pending**. APP-03..APP-07 are
   complete; visual, RDP/no-GPU, and tray-click checks remain.
 - M6 Release engineering: **local artifacts and dry run done; human check
   pending**. REL-01..REL-04 are handled; REL-04 is deferred with SmartScreen
@@ -317,6 +317,17 @@ hardware or interactive validation; see `docs/HARDWARE-TESTS.md`.
   maps them to `egui::Visuals`, applies the current theme at startup, and
   watches the registry for live changes. The app logged `UI locale: en-US` on
   this machine; the Portuguese tooltip/header/labels are covered by tests.
+- [x] **APP-07** Multiple simultaneous sources (ADR-0010). Depends on APP-01,
+  APP-02, APP-03, APP-05, and WIN-03. Owner: agent. Evidence:
+  `a2dp-core/src/settings.rs` (saved-device list, legacy migration, duplicate
+  normalization), `a2dp-app/src/worker.rs` (per-source sessions, select loop over
+  every connection channel, per-source watchdog/retry/kick, bounded
+  `StartAsync`), `a2dp-app/src/app_host.rs` (last-used auto-connect, per-source
+  disconnect, aggregate state), `a2dp-app/src/ui/mod.rs` (one row per source,
+  per-source notifications, tray actions), and `a2dp-windows/src/tray.rs`
+  (dynamic per-source menu). Only the last used source auto-connects; the others
+  connect on demand. The two-phone hardware matrix is `needs-hw` in
+  `docs/HARDWARE-TESTS.md` and remains human-owned.
 
 ## Release (M6)
 

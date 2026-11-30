@@ -111,6 +111,7 @@ ui_keys! {
     EnablingReceiver,
     OpeningConnection,
     BluetoothConnected,
+    BluetoothConnectedMultiple,
     ConnectionLost,
 
     // Window and tray labels.
@@ -119,6 +120,10 @@ ui_keys! {
     Connect,
     ConnectNow,
     ConnectingButton,
+    Disconnect,
+    NotConnected,
+    AutomaticSource,
+    SourcesTitle,
     AutoConnectHint,
     AutoConnectOn,
     AutoConnectConnected,
@@ -147,6 +152,8 @@ ui_keys! {
     NotifyConnected,
     NotifyConnectionLost,
     TrayDeviceHeader,
+    TraySourcesHeader,
+    TrayDeviceFormat,
     TrayNoDevice,
     TrayTooltipFormat,
     SourceTitle,
@@ -508,10 +515,12 @@ mod tests {
         match key {
             UiKey::ConnectionLost => vec![(0, Some("0"))],
             UiKey::AutoConnectOn | UiKey::AutoConnectConnected => vec![(0, None)],
+            UiKey::BluetoothConnectedMultiple | UiKey::TraySourcesHeader => vec![(0, None)],
             UiKey::NotifyConnected
             | UiKey::NotifyConnectionLost
             | UiKey::TrayDeviceHeader
             | UiKey::TrayTooltipFormat => vec![(0, None)],
+            UiKey::TrayDeviceFormat => vec![(0, None), (1, None)],
             _ => Vec::new(),
         }
     }

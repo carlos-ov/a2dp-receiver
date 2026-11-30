@@ -1,10 +1,10 @@
 //! Application composition root.
 //!
 //! Port of `BluetoothAudioReceiver.App.AppHost` without the update checker
-//! (ADR-0005). The host owns the worker handle, the settings store, the
-//! diagnostic file sink, the current endpoint, and the startup state. It loads
-//! settings, starts the worker, and coordinates auto-connect from the saved
-//! source.
+//! (ADR-0005), extended for multiple simultaneous sources by ADR-0010. The host
+//! owns the worker handle, the settings store, the diagnostic file sink, the
+//! current endpoint, and the startup state. It loads settings, starts the
+//! worker, and auto-connects only the last source the user used.
 //!
 //! Settings mutations are serialized by a gate, as upstream, and persisted
 //! before the corresponding worker command. The auto-connect guard prevents a
@@ -22,9 +22,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use a2dp_core::{
-    AppSettings, ConnectionSnapshot, ConnectionState, ConnectionStateMachine, DeviceRecord,
-    DiagnosticFileSink, DiagnosticsReport, DiagnosticsSink, SettingsError, SettingsStore,
-    StateMessages, UiKey, UiStrings,
+    AppSettings, ConnectionSnapshot, ConnectionState, DeviceConnectionSnapshot, DeviceRecord,
+    DiagnosticFileSink, DiagnosticsReport, DiagnosticsSink, FormatArg, SettingsError,
+    SettingsStore, StateMessages, UiKey, UiStrings,
 };
 use a2dp_windows::{AppPaths, RenderEndpoint, StartupStatus, default_render_endpoint_threaded};
 use thiserror::Error;
@@ -61,8 +61,8 @@ pub struct StartupChange {
 /// An event the UI or tray should react to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostEvent {
-    /// The connection snapshot changed.
-    StateChanged(ConnectionSnapshot),
+    /// The per-source connection list changed.
+    ConnectionsChanged(Vec<DeviceConnectionSnapshot>),
     /// The source list changed.
     DevicesChanged(Vec<DeviceRecord>),
     /// The worker stopped.
@@ -81,6 +81,7 @@ pub struct AppHost {
     endpoint: RenderEndpoint,
     startup_enabled: bool,
     devices: Vec<DeviceRecord>,
+    connections: Vec<DeviceConnectionSnapshot>,
     state: ConnectionSnapshot,
     recent_transitions: VecDeque<String>,
     auto_connect_running: bool,
@@ -123,8 +124,11 @@ impl AppHost {
             return Err(HostError::WorkerStopped);
         }
 
-        let machine = ConnectionStateMachine::with_messages(strings.clone());
-        let state = machine.snapshot().clone();
+        let state = ConnectionSnapshot::new(
+            ConnectionState::WaitingForDevice,
+            strings.get(UiKey::WaitingForSource).to_owned(),
+            0,
+        );
 
         Ok(Self {
             worker,
@@ -137,6 +141,7 @@ impl AppHost {
             endpoint,
             startup_enabled,
             devices: Vec::new(),
+            connections: Vec::new(),
             state,
             recent_transitions: VecDeque::new(),
             auto_connect_running: false,
@@ -154,22 +159,27 @@ impl AppHost {
 
         while let Some(event) = self.worker.try_recv() {
             match event {
-                WorkerEvent::StateChanged(snapshot) => {
-                    if !matches!(
-                        snapshot.state,
-                        ConnectionState::Enabling | ConnectionState::Connecting
-                    ) {
-                        self.auto_connect_running = false;
+                WorkerEvent::ConnectionsChanged(connections) => {
+                    self.auto_connect_running = connections.iter().any(|connection| {
+                        matches!(
+                            connection.snapshot.state,
+                            ConnectionState::Enabling | ConnectionState::Connecting
+                        )
+                    });
+                    for connection in &connections {
+                        self.recent_transitions.push_back(format!(
+                            "{}: {:?} (retry {})",
+                            connection.device.name(),
+                            connection.snapshot.state,
+                            connection.snapshot.retry_attempt
+                        ));
                     }
-                    self.recent_transitions.push_back(format!(
-                        "{:?} (retry {})",
-                        snapshot.state, snapshot.retry_attempt
-                    ));
-                    if self.recent_transitions.len() > 10 {
+                    while self.recent_transitions.len() > 20 {
                         self.recent_transitions.pop_front();
                     }
-                    self.state = snapshot.clone();
-                    events.push(HostEvent::StateChanged(snapshot));
+                    self.connections = connections.clone();
+                    self.state = aggregate_state(&self.settings, &self.connections, &self.strings);
+                    events.push(HostEvent::ConnectionsChanged(connections));
                 }
                 WorkerEvent::DevicesChanged(devices) => {
                     self.devices = devices.clone();
@@ -178,6 +188,11 @@ impl AppHost {
                 }
                 WorkerEvent::Stopped => {
                     self.auto_connect_running = false;
+                    self.state = ConnectionSnapshot::new(
+                        ConnectionState::Disabled,
+                        self.strings.get(UiKey::ReceiverDisabled).to_owned(),
+                        0,
+                    );
                     events.push(HostEvent::WorkerStopped);
                 }
             }
@@ -186,14 +201,12 @@ impl AppHost {
         events
     }
 
-    /// Selects a source, persists it, and asks the worker to connect.
+    /// Selects a source, remembers it as the automatic source, and asks the
+    /// worker to connect it.
     pub fn select_device(&mut self, device: &DeviceRecord) -> Result<(), HostError> {
-        let id = device.id().to_owned();
-        let name = device.name().to_owned();
         self.mutate_settings(|current| {
             let mut next = current.clone();
-            next.target_device_id = Some(id);
-            next.target_device_name = Some(name);
+            next.remember_device(device);
             next
         })?;
 
@@ -210,7 +223,27 @@ impl AppHost {
         Ok(())
     }
 
-    /// Asks the worker to reconnect the current source.
+    /// Closes one source and stops its retries.
+    ///
+    /// The source stays in the saved list, but it is no longer the automatic
+    /// source when it was the last one used.
+    pub fn disconnect_device(&mut self, id: &str) -> Result<(), HostError> {
+        self.mutate_settings(|current| {
+            let mut next = current.clone();
+            next.clear_last_device(id);
+            next
+        })?;
+
+        self.diagnostics
+            .add(format!("A2DP source disconnect requested: {id}."));
+        if self.worker.send(Command::Disconnect(id.to_owned())) {
+            Ok(())
+        } else {
+            Err(HostError::WorkerStopped)
+        }
+    }
+
+    /// Asks the worker to reconnect every source it knows.
     pub fn reconnect(&mut self) -> Result<(), HostError> {
         if self.worker.send(Command::Reconnect) {
             Ok(())
@@ -260,9 +293,14 @@ impl AppHost {
         }
     }
 
-    /// The latest connection snapshot.
+    /// The aggregate connection snapshot used by the tray and diagnostics.
     pub fn state(&self) -> &ConnectionSnapshot {
         &self.state
+    }
+
+    /// The latest per-source connection list, sorted by name.
+    pub fn connections(&self) -> &[DeviceConnectionSnapshot] {
+        &self.connections
     }
 
     /// The latest source list, sorted by name.
@@ -304,9 +342,10 @@ impl AppHost {
 
     /// Builds the redacted report for the diagnostics copy button.
     ///
-    /// The report includes the app and Windows versions, the current state and
-    /// retry attempt, the recent transitions, and the redacted log. Full device
-    /// IDs and user-profile names are hidden; the raw log on disk is unchanged.
+    /// The report includes the app and Windows versions, the aggregate state,
+    /// every source state, the recent transitions, and the redacted log. Full
+    /// device IDs and user-profile names are hidden; the raw log on disk is
+    /// unchanged.
     pub fn diagnostics_report(&self) -> String {
         let windows = a2dp_windows::windows_version().map_or_else(
             |error| format!("unknown ({error})"),
@@ -322,6 +361,15 @@ impl AppHost {
             "State: {:?} (retry {})\r\n",
             self.state.state, self.state.retry_attempt
         ));
+        report.push_str(&format!("Sources: {}\r\n", self.connections.len()));
+        for connection in &self.connections {
+            report.push_str(&format!(
+                "  {}: {:?} (retry {})\r\n",
+                connection.device.name(),
+                connection.snapshot.state,
+                connection.snapshot.retry_attempt
+            ));
+        }
         report.push_str("Recent transitions:\r\n");
         if self.recent_transitions.is_empty() {
             report.push_str("  (none)\r\n");
@@ -365,7 +413,7 @@ impl AppHost {
         let Some(target) = auto_connect_target(
             &self.settings,
             &self.devices,
-            self.state.state,
+            &self.connections,
             self.auto_connect_running,
         ) else {
             return;
@@ -395,19 +443,92 @@ fn persist_settings(
 fn auto_connect_target(
     settings: &AppSettings,
     devices: &[DeviceRecord],
-    state: ConnectionState,
+    connections: &[DeviceConnectionSnapshot],
     running: bool,
 ) -> Option<DeviceRecord> {
-    if running || state == ConnectionState::Connected {
+    if running {
         return None;
     }
 
     let id = settings
-        .target_device_id
+        .last_device_id
         .as_deref()
         .filter(|id| !id.trim().is_empty())?;
 
+    if connections.iter().any(|connection| {
+        connection.device.id() == id
+            && matches!(
+                connection.snapshot.state,
+                ConnectionState::Enabling
+                    | ConnectionState::Connecting
+                    | ConnectionState::Connected
+            )
+    }) {
+        return None;
+    }
+
     devices.iter().find(|device| device.id() == id).cloned()
+}
+
+fn aggregate_state(
+    settings: &AppSettings,
+    connections: &[DeviceConnectionSnapshot],
+    strings: &UiStrings,
+) -> ConnectionSnapshot {
+    if connections.is_empty() {
+        return ConnectionSnapshot::new(
+            ConnectionState::WaitingForDevice,
+            strings.get(UiKey::WaitingForSource).to_owned(),
+            0,
+        );
+    }
+
+    let connected: Vec<&DeviceConnectionSnapshot> = connections
+        .iter()
+        .filter(|connection| connection.snapshot.state == ConnectionState::Connected)
+        .collect();
+    if !connected.is_empty() {
+        let count = connected.len();
+        let message = if count == 1 {
+            strings.get(UiKey::BluetoothConnected).to_owned()
+        } else {
+            let count = count.to_string();
+            strings
+                .format(
+                    UiKey::BluetoothConnectedMultiple,
+                    &[FormatArg::Text(&count)],
+                )
+                .unwrap_or_else(|_| strings.get(UiKey::BluetoothConnected).to_owned())
+        };
+        return ConnectionSnapshot::new(ConnectionState::Connected, message, 0);
+    }
+
+    if let Some(recovering) = connections
+        .iter()
+        .filter(|connection| connection.snapshot.state == ConnectionState::Recovering)
+        .max_by_key(|connection| connection.snapshot.retry_attempt)
+    {
+        return recovering.snapshot.clone();
+    }
+
+    if let Some(busy) = connections.iter().find(|connection| {
+        matches!(
+            connection.snapshot.state,
+            ConnectionState::Enabling | ConnectionState::Connecting
+        )
+    }) {
+        return busy.snapshot.clone();
+    }
+
+    if let Some(id) = settings.last_device_id.as_deref()
+        && let Some(last) = connections
+            .iter()
+            .find(|connection| connection.device.id() == id)
+    {
+        return last.snapshot.clone();
+    }
+
+    connections[0].snapshot.clone()
 }
 
 fn log_endpoint(sink: &dyn DiagnosticsSink, endpoint: &RenderEndpoint) {
@@ -443,6 +564,7 @@ fn read_startup_status(sink: &dyn DiagnosticsSink) -> bool {
 mod tests {
     use super::*;
     use crate::worker::{Connection, PlatformError};
+    use a2dp_core::SavedDevice;
     use a2dp_windows::{ConnectionEvent, EndpointEvent, OpenOutcome, PlaybackState, SourceEvent};
     use crossbeam_channel::Sender;
     use std::sync::Mutex;
@@ -460,55 +582,127 @@ mod tests {
         Arc::new(UiStrings::english().expect("embedded English catalog"))
     }
 
+    fn saved(id: &str, name: &str) -> SavedDevice {
+        SavedDevice::new(id, name)
+    }
+
     #[test]
-    fn auto_connect_requires_a_saved_target_that_is_present() {
+    fn auto_connect_uses_only_the_last_source_that_is_present() {
         let settings = AppSettings {
-            target_device_id: Some("id-1".to_owned()),
-            target_device_name: Some("Pixel".to_owned()),
+            saved_devices: vec![saved("id-1", "Pixel"), saved("id-2", "iPhone")],
+            last_device_id: Some("id-2".to_owned()),
         };
-        let devices = vec![DeviceRecord::new("id-1", "Pixel")];
+        let devices = vec![
+            DeviceRecord::new("id-1", "Pixel"),
+            DeviceRecord::new("id-2", "iPhone"),
+        ];
 
         assert_eq!(
-            auto_connect_target(
-                &settings,
-                &devices,
-                ConnectionState::WaitingForDevice,
-                false
-            ),
-            Some(DeviceRecord::new("id-1", "Pixel"))
+            auto_connect_target(&settings, &devices, &[], false),
+            Some(DeviceRecord::new("id-2", "iPhone"))
         );
+        assert_eq!(auto_connect_target(&settings, &devices, &[], true), None);
         assert_eq!(
-            auto_connect_target(&settings, &devices, ConnectionState::Connected, false),
-            None
-        );
-        assert_eq!(
-            auto_connect_target(&settings, &devices, ConnectionState::WaitingForDevice, true),
-            None
-        );
-        assert_eq!(
-            auto_connect_target(&settings, &[], ConnectionState::WaitingForDevice, false),
+            auto_connect_target(&settings, &[DeviceRecord::new("id-1", "Pixel")], &[], false),
             None
         );
     }
 
     #[test]
-    fn an_absent_or_blank_target_does_not_auto_connect() {
+    fn a_connected_or_busy_last_source_does_not_auto_connect_again() {
+        let settings = AppSettings {
+            saved_devices: vec![saved("id-1", "Pixel")],
+            last_device_id: Some("id-1".to_owned()),
+        };
+        let devices = vec![DeviceRecord::new("id-1", "Pixel")];
+
+        for state in [
+            ConnectionState::Enabling,
+            ConnectionState::Connecting,
+            ConnectionState::Connected,
+        ] {
+            let connections = vec![DeviceConnectionSnapshot::new(
+                DeviceRecord::new("id-1", "Pixel"),
+                ConnectionSnapshot::new(state, "message", 0),
+            )];
+
+            assert_eq!(
+                auto_connect_target(&settings, &devices, &connections, false),
+                None,
+                "{state:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_absent_or_blank_last_source_does_not_auto_connect() {
         let devices = vec![DeviceRecord::new("id-1", "Pixel")];
 
         let absent = AppSettings::default();
-        assert_eq!(
-            auto_connect_target(&absent, &devices, ConnectionState::WaitingForDevice, false),
-            None
-        );
+        assert_eq!(auto_connect_target(&absent, &devices, &[], false), None);
 
         let blank = AppSettings {
-            target_device_id: Some("  ".to_owned()),
-            target_device_name: None,
+            saved_devices: vec![saved("id-1", "Pixel")],
+            last_device_id: Some("  ".to_owned()),
         };
+        assert_eq!(auto_connect_target(&blank, &devices, &[], false), None);
+    }
+
+    #[test]
+    fn the_aggregate_state_prefers_a_connected_source() {
+        let strings = english();
+        let settings = AppSettings {
+            saved_devices: vec![saved("id-1", "Pixel"), saved("id-2", "iPhone")],
+            last_device_id: Some("id-2".to_owned()),
+        };
+        let connections = vec![
+            DeviceConnectionSnapshot::new(
+                DeviceRecord::new("id-1", "Pixel"),
+                ConnectionSnapshot::new(ConnectionState::Connected, "connected", 0),
+            ),
+            DeviceConnectionSnapshot::new(
+                DeviceRecord::new("id-2", "iPhone"),
+                ConnectionSnapshot::new(ConnectionState::Recovering, "lost", 2),
+            ),
+        ];
+
+        let state = aggregate_state(&settings, &connections, &strings);
+
+        assert_eq!(state.state, ConnectionState::Connected);
+        assert_eq!(state.message, strings.get(UiKey::BluetoothConnected));
+    }
+
+    #[test]
+    fn the_aggregate_state_reports_multiple_connected_sources() {
+        let strings = english();
+        let connections = vec![
+            DeviceConnectionSnapshot::new(
+                DeviceRecord::new("id-1", "Pixel"),
+                ConnectionSnapshot::new(ConnectionState::Connected, "connected", 0),
+            ),
+            DeviceConnectionSnapshot::new(
+                DeviceRecord::new("id-2", "iPhone"),
+                ConnectionSnapshot::new(ConnectionState::Connected, "connected", 0),
+            ),
+        ];
+
+        let state = aggregate_state(&AppSettings::default(), &connections, &strings);
+
+        assert_eq!(state.state, ConnectionState::Connected);
         assert_eq!(
-            auto_connect_target(&blank, &devices, ConnectionState::WaitingForDevice, false),
-            None
+            state.message,
+            "Bluetooth audio is connected from 2 sources."
         );
+    }
+
+    #[test]
+    fn the_aggregate_state_is_waiting_without_sources() {
+        let strings = english();
+
+        let state = aggregate_state(&AppSettings::default(), &[], &strings);
+
+        assert_eq!(state.state, ConnectionState::WaitingForDevice);
+        assert_eq!(state.message, strings.get(UiKey::WaitingForSource));
     }
 
     #[test]
@@ -519,15 +713,16 @@ mod tests {
         let store = SettingsStore::new(root.join("settings.json"), report);
         let mut settings = AppSettings::default();
 
-        persist_settings(&store, &mut settings, |_| AppSettings {
-            target_device_id: Some("id-1".to_owned()),
-            target_device_name: Some("Pixel".to_owned()),
+        persist_settings(&store, &mut settings, |_| {
+            let mut next = AppSettings::default();
+            next.remember_device(&DeviceRecord::new("id-1", "Pixel"));
+            next
         })
         .expect("save");
 
         let loaded = store.load();
-        assert_eq!(loaded.target_device_id.as_deref(), Some("id-1"));
-        assert_eq!(loaded.target_device_name.as_deref(), Some("Pixel"));
+        assert_eq!(loaded.last_device_id.as_deref(), Some("id-1"));
+        assert_eq!(loaded.saved_devices, vec![saved("id-1", "Pixel")]);
 
         let _ = std::fs::remove_dir_all(root);
     }
@@ -536,6 +731,7 @@ mod tests {
     struct TestControl {
         source: Arc<Mutex<Option<Sender<SourceEvent>>>>,
         creates: Arc<AtomicUsize>,
+        created_ids: Arc<Mutex<Vec<String>>>,
     }
 
     impl TestControl {
@@ -543,13 +739,27 @@ mod tests {
             Self {
                 source: Arc::new(Mutex::new(None)),
                 creates: Arc::new(AtomicUsize::new(0)),
+                created_ids: Arc::new(Mutex::new(Vec::new())),
             }
         }
 
         fn emit_source(&self, event: SourceEvent) {
-            if let Some(sender) = self.source.lock().expect("source lock").as_ref() {
-                let _ = sender.send(event);
+            let deadline = Instant::now() + Duration::from_secs(2);
+            loop {
+                if let Some(sender) = self.source.lock().expect("source lock").as_ref() {
+                    let _ = sender.send(event);
+                    return;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "the worker did not start the source watcher"
+                );
+                std::thread::sleep(Duration::from_millis(5));
             }
+        }
+
+        fn created_ids(&self) -> Vec<String> {
+            self.created_ids.lock().expect("created ids lock").clone()
         }
     }
 
@@ -579,10 +789,15 @@ mod tests {
 
         fn create_connection(
             &mut self,
-            _device: &DeviceRecord,
+            device: &DeviceRecord,
             events: Sender<ConnectionEvent>,
         ) -> Result<Self::Connection, PlatformError> {
             self.control.creates.fetch_add(1, Ordering::SeqCst);
+            self.control
+                .created_ids
+                .lock()
+                .expect("created ids lock")
+                .push(device.id().to_owned());
             Ok(TestConnection { _events: events })
         }
     }
@@ -593,7 +808,7 @@ mod tests {
     }
 
     impl Connection for TestConnection {
-        fn start(&mut self) -> Result<(), PlatformError> {
+        fn start(&mut self, _timeout: Duration) -> Result<(), PlatformError> {
             Ok(())
         }
 
@@ -606,6 +821,15 @@ mod tests {
         }
 
         fn close(&mut self) {}
+    }
+
+    fn wait_for_state(host: &mut AppHost, expected: ConnectionState) {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline && host.state().state != expected {
+            let _ = host.poll();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(host.state().state, expected);
     }
 
     #[test]
@@ -629,22 +853,13 @@ mod tests {
         )
         .expect("host starts");
 
-        let deadline = Instant::now() + Duration::from_secs(3);
-        while Instant::now() < deadline && host.state().state != ConnectionState::WaitingForDevice {
-            let _ = host.poll();
-            std::thread::sleep(Duration::from_millis(10));
-        }
-
+        wait_for_state(&mut host, ConnectionState::WaitingForDevice);
         control.emit_source(SourceEvent::Added(DeviceRecord::new("id-1", "Pixel")));
+        wait_for_state(&mut host, ConnectionState::Connected);
 
-        while Instant::now() < deadline && host.state().state != ConnectionState::Connected {
-            let _ = host.poll();
-            std::thread::sleep(Duration::from_millis(10));
-        }
-
-        assert_eq!(host.state().state, ConnectionState::Connected);
         assert_eq!(control.creates.load(Ordering::SeqCst), 1);
-        assert_eq!(host.settings().target_device_id.as_deref(), Some("id-1"));
+        assert_eq!(host.settings().last_device_id.as_deref(), Some("id-1"));
+        assert_eq!(host.settings().saved_devices, vec![saved("id-1", "Pixel")]);
 
         // A later device-list change must not reset the worker's backoff with a
         // second host auto-connect.
@@ -652,6 +867,127 @@ mod tests {
         std::thread::sleep(Duration::from_millis(50));
         let _ = host.poll();
         assert_eq!(control.creates.load(Ordering::SeqCst), 1);
+
+        assert!(host.shutdown(Duration::from_secs(2)));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn only_the_last_saved_source_auto_connects() {
+        let root = temp_root();
+        std::fs::create_dir_all(&root).expect("temp root");
+        let paths = AppPaths::from_root(root.clone());
+        std::fs::write(
+            &paths.settings,
+            r#"{
+  "SavedDevices": [
+    { "Id": "id-1", "Name": "Pixel" },
+    { "Id": "id-2", "Name": "iPhone" }
+  ],
+  "LastDeviceId": "id-2"
+}"#,
+        )
+        .expect("settings file");
+
+        let control = TestControl::new();
+        let mut host = AppHost::start_with_platform(
+            TestPlatform {
+                control: control.clone(),
+            },
+            paths,
+            english(),
+        )
+        .expect("host starts");
+
+        wait_for_state(&mut host, ConnectionState::WaitingForDevice);
+        control.emit_source(SourceEvent::Added(DeviceRecord::new("id-1", "Pixel")));
+        control.emit_source(SourceEvent::Added(DeviceRecord::new("id-2", "iPhone")));
+        wait_for_state(&mut host, ConnectionState::Connected);
+
+        assert_eq!(control.created_ids(), vec!["id-2".to_owned()]);
+        assert_eq!(host.connections().len(), 1);
+        assert_eq!(host.connections()[0].device.id(), "id-2");
+
+        assert!(host.shutdown(Duration::from_secs(2)));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn selecting_a_second_source_remembers_both() {
+        let root = temp_root();
+        std::fs::create_dir_all(&root).expect("temp root");
+        let paths = AppPaths::from_root(root.clone());
+        let control = TestControl::new();
+        let mut host = AppHost::start_with_platform(
+            TestPlatform {
+                control: control.clone(),
+            },
+            paths,
+            english(),
+        )
+        .expect("host starts");
+
+        wait_for_state(&mut host, ConnectionState::WaitingForDevice);
+        control.emit_source(SourceEvent::Added(DeviceRecord::new("id-1", "Pixel")));
+        control.emit_source(SourceEvent::Added(DeviceRecord::new("id-2", "iPhone")));
+        std::thread::sleep(Duration::from_millis(50));
+        let _ = host.poll();
+
+        host.select_device(&DeviceRecord::new("id-1", "Pixel"))
+            .expect("select first");
+        wait_for_state(&mut host, ConnectionState::Connected);
+        host.select_device(&DeviceRecord::new("id-2", "iPhone"))
+            .expect("select second");
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline && host.connections().len() < 2 {
+            let _ = host.poll();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        assert_eq!(host.settings().saved_devices.len(), 2);
+        assert_eq!(host.settings().last_device_id.as_deref(), Some("id-2"));
+        assert_eq!(host.connections().len(), 2);
+
+        assert!(host.shutdown(Duration::from_secs(2)));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn disconnecting_clears_the_automatic_source_but_keeps_it_saved() {
+        let root = temp_root();
+        std::fs::create_dir_all(&root).expect("temp root");
+        let paths = AppPaths::from_root(root.clone());
+        std::fs::write(
+            &paths.settings,
+            r#"{"TargetDeviceId":"id-1","TargetDeviceName":"Pixel"}"#,
+        )
+        .expect("settings file");
+
+        let control = TestControl::new();
+        let mut host = AppHost::start_with_platform(
+            TestPlatform {
+                control: control.clone(),
+            },
+            paths,
+            english(),
+        )
+        .expect("host starts");
+
+        wait_for_state(&mut host, ConnectionState::WaitingForDevice);
+        control.emit_source(SourceEvent::Added(DeviceRecord::new("id-1", "Pixel")));
+        wait_for_state(&mut host, ConnectionState::Connected);
+
+        host.disconnect_device("id-1").expect("disconnect");
+
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline && !host.connections().is_empty() {
+            let _ = host.poll();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+
+        assert!(host.connections().is_empty());
+        assert_eq!(host.settings().last_device_id, None);
+        assert_eq!(host.settings().saved_devices, vec![saved("id-1", "Pixel")]);
 
         assert!(host.shutdown(Duration::from_secs(2)));
         let _ = std::fs::remove_dir_all(root);
@@ -672,11 +1008,7 @@ mod tests {
         )
         .expect("host starts");
 
-        let deadline = Instant::now() + Duration::from_secs(3);
-        while Instant::now() < deadline && host.state().state != ConnectionState::WaitingForDevice {
-            let _ = host.poll();
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        wait_for_state(&mut host, ConnectionState::WaitingForDevice);
 
         let device = DeviceRecord::new(
             r"\\?\BTHENUM#{0000110a-0000-1000-8000-00805f9b34fb}\SNK",
@@ -684,6 +1016,7 @@ mod tests {
         );
         control.emit_source(SourceEvent::Added(device.clone()));
 
+        let deadline = Instant::now() + Duration::from_secs(3);
         while Instant::now() < deadline
             && !host.devices().iter().any(|known| known.id() == device.id())
         {
@@ -692,16 +1025,14 @@ mod tests {
         }
 
         host.select_device(&device).expect("select device");
-        while Instant::now() < deadline && host.state().state != ConnectionState::Connected {
-            let _ = host.poll();
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        wait_for_state(&mut host, ConnectionState::Connected);
 
         let report = host.diagnostics_report();
         assert!(report.contains("A2DP Receiver diagnostics"));
         assert!(report.contains("Version: "));
         assert!(report.contains("Windows: "));
         assert!(report.contains("State: Connected"));
+        assert!(report.contains("Sources: 1"));
         assert!(report.contains("Recent transitions:"));
         assert!(report.contains("Log:"));
         assert!(report.contains("<device:"));
