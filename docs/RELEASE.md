@@ -93,25 +93,31 @@ The hash must match. Optionally inspect the version resource:
 Two paths are supported. Use the local build when you want to verify the binary
 on real hardware before publishing; use the workflow when you trust CI.
 
-### Option A: upload a local build
+### Option A: upload a local build (recommended for the first release)
 
 1. Complete the [release checklist](#release-checklist).
-2. Commit and tag the release:
+2. Push the `main` branch only:
 
    ```powershell
-   git add -A
-   git commit -m "chore(release): v0.1.0"
-   git tag -a v0.1.0 -m "A2DP Receiver 0.1.0"
-   git push origin main --follow-tags
+   git push -u origin main
    ```
 
-3. Open `https://github.com/carlos-ov/a2dp-receiver/releases/new`, choose the
-   tag, and copy the body from `docs/releases/v0.1.0.md` (or the matching
-   version).
+   Do not use `--follow-tags` yet: pushing a `v*` tag starts the CI release
+   workflow, which would publish a second release.
+
+3. Open `https://github.com/carlos-ov/a2dp-receiver/releases/new`, create the
+   tag `v0.1.0` on `main`, and copy the body from `docs/releases/v0.1.0.md`
+   (or the matching version).
 4. Upload `dist/a2dp-receiver-0.1.0-windows-x64.zip` and
    `dist/SHA256SUMS.txt`.
 5. Mark the release as a **pre-release** until the hardware matrix in
    `docs/HARDWARE-TESTS.md` is signed off.
+6. Align the local tag with the one created on GitHub:
+
+   ```powershell
+   git tag -d v0.1.0
+   git fetch --tags
+   ```
 
 ### Option B: publish from CI
 
@@ -120,6 +126,11 @@ attaches the ZIP and `SHA256SUMS.txt` when a `v*` tag is pushed. It can also be
 started manually with **Run workflow** and an explicit version. The workflow
 runs `scripts/build-release.ps1`, so it applies the same manifest, version
 resource, static-CRT, and hash checks as a local build.
+
+```powershell
+git tag -a v0.1.0 -m "A2DP Receiver 0.1.0"
+git push origin main --follow-tags
+```
 
 Do not publish from an untrusted fork. The maintainer owns tags and releases.
 

@@ -104,8 +104,10 @@ The executable is written to `target\release\a2dp-receiver.exe`. Run it:
 .\target\release\a2dp-receiver.exe
 ```
 
-During development, `cargo run` is enough. The debug build is larger and slower
-and should not be distributed.
+During development, `cargo run` is enough. This build links the MSVC runtime
+normally and is intended for local use. The release script below builds with a
+static CRT, so the distributed executable does not require a Visual C++
+redistributable.
 
 ### 3. Run the checks (optional, for contributors)
 
