@@ -75,6 +75,10 @@ the console excerpt to the signed hardware note.
 - A second launch raises the hidden window; `--background` starts hidden.
 - With the tray unavailable, closing the window exits instead of hiding.
 - Window minimum size is usable at 100%, 150%, and 200% DPI.
+- The saved source stays visible before Windows enumerates it; picking a source
+  starts the connection immediately.
+- The primary connect action is disabled while connecting or connected;
+  Reconnect remains the deliberate recovery action.
 - Over RDP without a GPU, the window remains responsive.
 - English, pt-BR, and pt-PT render; an unsupported locale falls back to English.
 

@@ -93,6 +93,11 @@ cite the upstream file or test it reproduces. Differences require an ADR.
 - The host auto-connect runs once per process for the saved source. The worker
   keeps the target and handles later source re-adds, so device-list churn cannot
   reset the reconnect backoff. A manual Reconnect still restarts the attempt.
+- The window keeps the saved source visible when Windows has not enumerated it,
+  connects a source as soon as the user picks it in the source list, and disables
+  the primary connect action while a session is being opened or is already open.
+  It also states whether the automatic connection is on. This is a UI-only
+  change: the host and worker keep the upstream auto-connect and retry rules.
 - A non-success `OpenAsync` status logs the `ExtendedError` HRESULT when Windows
   provides one.
 - The app host is synchronous and poll-based: the UI calls `poll` each frame for

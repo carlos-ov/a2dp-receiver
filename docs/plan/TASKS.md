@@ -281,6 +281,11 @@ hardware or interactive validation; see `docs/HARDWARE-TESTS.md`.
   fatal startup errors with a native message box. The release binary launched,
   resolved the real endpoint, and started both watchers on this machine.
   Close-to-hide and the tray are APP-05; the palette and locale are APP-06.
+  Follow-up 2026-11-30: the source picker connects on selection, the saved source
+  stays visible when Windows has not enumerated it, and the primary connect
+  action is disabled while connected or connecting. The window states that the
+  automatic connection is on. UI helper tests cover the source text, the button
+  state, and the localized automatic status.
 - [x] **APP-04** Diagnostics panel and copyable report. Depends on APP-03 and
   CORE-07. Owner: agent. Evidence: `a2dp-core/src/redact.rs` (13 tests) and the
   `AppHost::diagnostics_report` host test. The report includes the app version,

@@ -117,6 +117,12 @@ ui_keys! {
     Subtitle,
     SourceTooltip,
     Connect,
+    ConnectNow,
+    ConnectingButton,
+    AutoConnectHint,
+    AutoConnectOn,
+    AutoConnectConnected,
+    SourceNotDetected,
     Reconnect,
     Refresh,
     Diagnostics,
@@ -501,6 +507,7 @@ mod tests {
     fn expected_placeholders(key: UiKey) -> Vec<(usize, Option<&'static str>)> {
         match key {
             UiKey::ConnectionLost => vec![(0, Some("0"))],
+            UiKey::AutoConnectOn | UiKey::AutoConnectConnected => vec![(0, None)],
             UiKey::NotifyConnected
             | UiKey::NotifyConnectionLost
             | UiKey::TrayDeviceHeader
