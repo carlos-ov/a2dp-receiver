@@ -33,9 +33,8 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
   Owner: agent. Evidence: `cargo fmt`, `cargo clippy`, `cargo test`,
   `cargo build --release --locked`, and `cargo deny check` pass locally.
 - [x] **FND-02** Rust CI workflow with fmt, clippy, test, build, and cargo-deny.
-  Owner: agent. Evidence: `.github/workflows/rust-ci.yml`. The workflow is
-  retained for a future remote and is not executed by this local-only project;
-  `scripts/check.ps1` is the authoritative local gate.
+  Owner: agent. Evidence: `.github/workflows/rust-ci.yml`, which runs on GitHub
+  Actions; `scripts/check.ps1` is the equivalent local gate.
 - [x] **FND-03** LICENSE, NOTICE, and upstream attribution.
   Owner: agent. Evidence: `LICENSE`, `NOTICE`, README attribution section.
 - [x] **FND-04** Architecture decision records.
@@ -43,10 +42,11 @@ Status values: `pending`, `in progress`, `blocked`, `needs-hw`, `done`.
 - [x] **FND-05** README, parity matrix, and hardware test stubs.
   Owner: agent. Evidence: `README.md`, `docs/PARITY.md`,
   `docs/HARDWARE-TESTS.md`.
-- [x] **FND-06** M0 audit against upstream requirements and the local-only
-  contract. Owner: agent. Evidence: docs corrected (no PRs, no publishing,
-  applicable Core test counts), `scripts/check.ps1` added, the upstream
-  repository is clean, and this repository has no remotes.
+- [x] **FND-06** M0 audit against upstream requirements and the M0 contract.
+  Owner: agent. Evidence: docs corrected (applicable Core test counts),
+  `scripts/check.ps1` added, and the upstream repository left untouched. The
+  project was local-only at M0 and is now published at
+  `github.com/carlos-ov/a2dp-receiver`.
 - [x] **DOC-03** Complete third-party license inventory after dependencies are
   added. Depends on FND-02. Owner: agent. Evidence: `docs/THIRD-PARTY.md`,
   generated from the locked 320-package graph, with the direct-dependency
@@ -349,7 +349,8 @@ hardware or interactive validation; see `docs/HARDWARE-TESTS.md`.
   version resource, embedded manifest, and (via `dumpbin /DEPENDENTS`) the
   absence of VCRUNTIME/MSVCP/ucrtbase imports, then stages the exe, LICENSE,
   NOTICE, README, SHA256SUMS, and a ZIP under the ignored `dist/`. It prints the
-  hashes and never uploads. The dry run produced a static exe that launched,
+  hashes; uploading the assets to GitHub Releases is a separate manual step. The
+  dry run produced a static exe that launched,
   and the SHA256 for `a2dp-receiver.exe` was
   `54c611f06d7dc9666aa1ca10f061b7f876a021bd55cf0d434e9c7d78df07f098`. The
   shell script is the Git Bash companion and warns when `dumpbin` is unavailable.
@@ -363,7 +364,9 @@ hardware or interactive validation; see `docs/HARDWARE-TESTS.md`.
   same commit. A real-device run connected to the paired iPhone and stayed open
   for the 20 s observation window. The notes cover prerequisites, build,
   verification, SmartScreen, install/upgrade, uninstall, licensing, and the
-  release checklist. Nothing was uploaded.
+  release checklist. Nothing was uploaded during that dry run. The public
+  GitHub release path is documented in the same file and automated by
+  `.github/workflows/release.yml`.
 - [x] **REL-04** Code signing. Deferred by decision: no certificate is
   available. SmartScreen and the SHA256 verification step are documented in
   `docs/RELEASE.md`; the shipped binary is unsigned.

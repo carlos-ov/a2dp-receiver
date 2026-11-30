@@ -30,17 +30,20 @@
 
 ---
 
-## 0. Local-only contract
+## 0. Repository contract
 
-- All work happens in `F:\dev\a2dp-receiver`.
-- Git is local. Commit every milestone or significant stage.
-- **No remote repository may be configured. Never push, publish, create a
-  release, or deploy anything.**
+- The working copy lives at `F:\dev\a2dp-receiver`.
+- The public repository is `https://github.com/carlos-ov/a2dp-receiver`.
+- Commit every milestone or significant stage. Pushing to `main` and publishing
+  a GitHub release are owner-approved actions: an agent may prepare commits,
+  tags, artifacts, and release notes, but must not push, publish, or deploy
+  unless the owner explicitly asks for that step in the current task.
 - The upstream .NET repository at `../bluetooth-audio-receiver` is read-only. Do
   not modify it, its remotes, or its history.
-- Every change must compile, test, and run locally on Windows 11. CI workflow
-  files are kept for future use but are not executed by this project.
-- `scripts/check.ps1` is the local gate and also fails if a Git remote exists.
+- Every change must compile, test, and run locally on Windows 11. CI runs on
+  GitHub Actions, but the local gate is still required before a commit.
+- `scripts/check.ps1` is the local gate: fmt, clippy, tests, release build, and
+  `cargo deny`.
 
 ---
 
@@ -52,7 +55,7 @@
 | Language | Rust, MSVC target `x86_64-pc-windows-msvc`. |
 | UI | `eframe`/`egui`; visual parity with WPF is not required. |
 | Tray | Direct Win32 `Shell_NotifyIconW` for icon, menu, tooltip, and balloons. |
-| Updates | No update checker and no network access (ADR-0005). Builds are produced locally; nothing is published. |
+| Updates | No in-app update checker and no network access (ADR-0005). Releases are built locally and published manually through GitHub Releases. |
 | Code signing | None. Document the SmartScreen warning. |
 | Product identity | `a2dp-receiver.exe`, new settings path, mutex, event, and startup value (ADR-0004). |
 | License | MIT, with upstream attribution in `NOTICE` (`LICENSE`, `NOTICE`). |
@@ -540,13 +543,15 @@ exact retry timings.
   script or environment; `build.rs` emits `cargo:rustc-env`; fallback to
   `git describe` locally.
 - Release artifact: `a2dp-receiver.exe` + `SHA256SUMS.txt`; no installer
-  required. Optional ZIP with LICENSE/NOTICE/README.
-- CI: the workflow is retained for a future remote; it is not executed by this
-  local-only project. The authoritative gate is `scripts/check.ps1`, which runs
-  fmt, clippy, tests, a locked release build, and `cargo deny`.
-- Releases are manual and local: build, verify the SHA256 file, and write notes.
-  There is no in-app updater, no release API client, and nothing is uploaded or
-  published.
+  required. The ZIP also contains LICENSE/NOTICE/README.
+- CI: `.github/workflows/rust-ci.yml` runs on GitHub Actions. The authoritative
+  pre-commit gate is `scripts/check.ps1`, which runs fmt, clippy, tests, a
+  locked release build, and `cargo deny`.
+- Releases: build with `scripts/build-release.ps1`, verify the hashes and the
+  version resource, then attach the ZIP and `SHA256SUMS.txt` to a GitHub
+  release (manually or with `.github/workflows/release.yml`). Release notes live
+  in `docs/releases/`. The application has no in-app updater and no release API
+  client.
 - Signing: no certificate. Ship unsigned, document the SmartScreen warning in
   `docs/RELEASE.md`, and keep the SHA256 file for verification.
 

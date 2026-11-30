@@ -1,14 +1,15 @@
-# Local release notes
+# Release guide
 
-A2DP Receiver is released manually from a local Windows 11 machine. Nothing is
-uploaded, published, or sent to a server. The application has no update checker
-and makes no network requests.
+A2DP Receiver ships as a single self-contained Windows executable, distributed
+through GitHub Releases. There is no installer, no update checker, and the
+application itself makes no network requests. Building and publishing are
+separate maintainer actions.
 
 ## Scope
 
 - Windows 11 x64 only (build 10.0.22000.0 or later).
 - A single `a2dp-receiver.exe`, no installer, no services, no drivers.
-- Unsigned binary. No code-signing certificate is available; SmartScreen must be
+- Unsigned binary. No code-signing certificate is available; SmartScreen is
   documented for users.
 - The executable and tray use the default Windows application icon in v1.
 
@@ -73,7 +74,7 @@ matrix are still human-owned.
 Hashes change with any source or metadata change; always verify the hashes from
 the current `dist/SHA256SUMS.txt`, not these historical values.
 
-## Verify a local artifact
+## Verify an artifact
 
 ```powershell
 Get-FileHash .\dist\a2dp-receiver-0.1.0-windows-x64\a2dp-receiver.exe -Algorithm SHA256
@@ -87,6 +88,41 @@ The hash must match. Optionally inspect the version resource:
   '.\dist\a2dp-receiver-0.1.0-windows-x64\a2dp-receiver.exe')
 ```
 
+## Publish a GitHub release
+
+Two paths are supported. Use the local build when you want to verify the binary
+on real hardware before publishing; use the workflow when you trust CI.
+
+### Option A: upload a local build
+
+1. Complete the [release checklist](#release-checklist).
+2. Commit and tag the release:
+
+   ```powershell
+   git add -A
+   git commit -m "chore(release): v0.1.0"
+   git tag -a v0.1.0 -m "A2DP Receiver 0.1.0"
+   git push origin main --follow-tags
+   ```
+
+3. Open `https://github.com/carlos-ov/a2dp-receiver/releases/new`, choose the
+   tag, and copy the body from `docs/releases/v0.1.0.md` (or the matching
+   version).
+4. Upload `dist/a2dp-receiver-0.1.0-windows-x64.zip` and
+   `dist/SHA256SUMS.txt`.
+5. Mark the release as a **pre-release** until the hardware matrix in
+   `docs/HARDWARE-TESTS.md` is signed off.
+
+### Option B: publish from CI
+
+`.github/workflows/release.yml` builds the artifact on `windows-latest` and
+attaches the ZIP and `SHA256SUMS.txt` when a `v*` tag is pushed. It can also be
+started manually with **Run workflow** and an explicit version. The workflow
+runs `scripts/build-release.ps1`, so it applies the same manifest, version
+resource, static-CRT, and hash checks as a local build.
+
+Do not publish from an untrusted fork. The maintainer owns tags and releases.
+
 ## Install and upgrade
 
 1. Close any running A2DP Receiver.
@@ -94,7 +130,8 @@ The hash must match. Optionally inspect the version resource:
 3. Start it. Use `--background` to start hidden to the tray.
 4. Settings are preserved in `%LOCALAPPDATA%\A2DPReceiver\settings.json`; logs
    are in `%LOCALAPPDATA%\A2DPReceiver\logs\`.
-5. There is no in-application updater. Downloading is a manual, local copy.
+5. There is no in-application updater. Upgrading is a manual download and
+   replace.
 
 Optional Start with Windows is stored under
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `A2DPReceiver`.
@@ -114,9 +151,10 @@ source is trusted. Do not disable SmartScreen globally.
 
 ## Distribution
 
-- Distribute the `dist/a2dp-receiver-<version>-windows-x64` directory or its
-  ZIP manually. Never upload from this repository.
-- Keep `LICENSE`, `NOTICE`, and `README.md` with the binary.
+- Publish the ZIP from GitHub Releases. Keep the `SHA256SUMS.txt` asset next to
+  it so users can verify the download.
+- Keep `LICENSE`, `NOTICE`, and `README.md` with the binary; the release script
+  already stages them inside the ZIP.
 - The project is MIT licensed and is a derivative work of
   [Bluetooth Audio Receiver](https://github.com/vicromao/bluetooth-audio-receiver).
   Keep the upstream attribution.
@@ -129,10 +167,11 @@ source is trusted. Do not disable SmartScreen globally.
 
 - [ ] `scripts/check.ps1` passes.
 - [ ] The worktree is clean and committed.
-- [ ] `scripts/build-release.ps1` completes without warnings from the validation.
+- [ ] `scripts/build-release.ps1` completes without validation errors.
 - [ ] `SHA256SUMS.txt` matches the staged executable and ZIP.
 - [ ] The executable launches, shows the tray, and the version/commit match.
+- [ ] Release notes in `docs/releases/` describe user-visible changes.
 - [ ] The M2/M3/M4/M5 hardware and manual checks in
-      `docs/HARDWARE-TESTS.md` are signed off.
-- [ ] The release notes record the version, commit, Windows build, and hashes.
-- [ ] Nothing was uploaded or published.
+      `docs/HARDWARE-TESTS.md` are signed off, or the release is marked as a
+      pre-release.
+- [ ] The release records the version, commit, Windows build, and hashes.

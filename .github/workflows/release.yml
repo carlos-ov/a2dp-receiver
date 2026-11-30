@@ -1,0 +1,114 @@
+name: Release
+
+# Builds the static-CRT Windows artifact and attaches it to a GitHub release.
+# Push a v* tag, or start the workflow manually with an explicit version.
+# The application itself makes no network requests; this workflow only publishes
+# the release assets.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build, without the leading v (for example 0.1.0)"
+        required: true
+        type: string
+      prerelease:
+        description: "Mark the release as a pre-release"
+        required: false
+        type: boolean
+        default: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: Build and publish
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Resolve version
+        id: version
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $version = "${{ inputs.version }}"
+          } elseif ($tag -like "v*") {
+            $version = $tag.Substring(1)
+          } else {
+            throw "No version: push a v* tag or use workflow_dispatch."
+          }
+          if ($version -notmatch '^\d+\.\d+\.\d+([-.+][0-9A-Za-z.+-]+)?$') {
+            throw "Invalid version '$version'."
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Build release artifact
+        shell: pwsh
+        run: |
+          ./scripts/build-release.ps1 -Version "${{ steps.version.outputs.version }}"
+
+      - name: Verify staged files
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $name = "a2dp-receiver-$version-windows-x64"
+          $required = @(
+            "dist/$name/a2dp-receiver.exe",
+            "dist/$name/LICENSE",
+            "dist/$name/NOTICE",
+            "dist/$name/README.md",
+            "dist/$name/SHA256SUMS.txt",
+            "dist/$name.zip",
+            "dist/SHA256SUMS.txt"
+          )
+          foreach ($path in $required) {
+            if (-not (Test-Path $path)) { throw "Missing release asset: $path" }
+          }
+
+      - name: Ensure release notes
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $path = "docs/releases/v$version.md"
+          if (-not (Test-Path $path)) {
+            New-Item -ItemType Directory -Path (Split-Path $path) -Force | Out-Null
+            Set-Content -Path $path -Encoding utf8 -Value @(
+              "A2DP Receiver $version",
+              "",
+              "See the README for installation, requirements, and known limitations."
+            )
+          }
+
+      - name: Publish release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || format('v{0}', steps.version.outputs.version) }}
+          name: A2DP Receiver ${{ steps.version.outputs.version }}
+          body_path: docs/releases/v${{ steps.version.outputs.version }}.md
+          prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || startsWith(steps.version.outputs.version, '0.') }}
+          files: |
+            dist/a2dp-receiver-${{ steps.version.outputs.version }}-windows-x64.zip
+            dist/SHA256SUMS.txt
+          fail_on_unmatched_files: true

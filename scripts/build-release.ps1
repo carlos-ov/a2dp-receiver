@@ -3,7 +3,8 @@
 # This script builds the application with the MSVC target and a static CRT,
 # validates the embedded version resource, manifest, and CRT imports, then
 # stages the executable, licenses, README, SHA256SUMS, and a ZIP under dist/.
-# It never uploads or publishes anything.
+# Uploading the staged files to a GitHub release is a separate manual step; see
+# docs/RELEASE.md. The application itself never accesses the network.
 #
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1
@@ -171,7 +172,7 @@ try {
     Write-Host "  $exeHash  a2dp-receiver.exe"
     Write-Host "  $zipHash  $name.zip"
     Write-Host "Static CRT: no VC runtime DLL imports."
-    Write-Host "No upload or publish was performed."
+    Write-Host "Publish the ZIP and SHA256SUMS.txt as a GitHub release asset."
 }
 finally {
     Pop-Location

@@ -3,7 +3,8 @@
 #
 # This is the POSIX companion to scripts/build-release.ps1. It builds with the
 # MSVC target and a static CRT, stages the executable and notices under dist/,
-# writes SHA256SUMS, and optionally creates a ZIP. It never uploads or publishes.
+# writes SHA256SUMS, and optionally creates a ZIP. Uploading to a GitHub release
+# is a separate manual step; see docs/RELEASE.md.
 #
 # The PowerShell script is authoritative for version-resource, manifest, and
 # static-CRT validation; this script performs the same CRT check when dumpbin is
@@ -81,4 +82,4 @@ echo "  $out_dir"
 if [[ -f "$dist/$name.zip" ]]; then
     echo "  $dist/$name.zip"
 fi
-echo "No upload or publish was performed."
+echo "Publish the ZIP and SHA256SUMS.txt as a GitHub release asset."

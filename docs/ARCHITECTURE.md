@@ -77,11 +77,13 @@ the platform callbacks send channel messages.
 ## Release
 
 - `scripts/check.ps1` is the local gate: fmt, clippy, workspace tests, a locked
-  release build, `cargo deny`, and a no-remote check.
+  release build, and `cargo deny`. CI runs the same checks on GitHub Actions.
 - `scripts/build-release.ps1` builds a static-CRT exe with version metadata,
   validates the manifest/version resource/CRT, and stages SHA256 and a ZIP under
   the ignored `dist/`.
-- Releases are local and manual; nothing is uploaded or published.
+- Releases are built locally and published manually through GitHub Releases;
+  `.github/workflows/release.yml` can publish the same artifact from a tag. The
+  application itself never accesses the network.
 
 ## ADR index
 

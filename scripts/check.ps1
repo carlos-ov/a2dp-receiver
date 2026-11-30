@@ -1,11 +1,11 @@
 [CmdletBinding()]
 param()
 
-# Local-only gate for A2DP Receiver.
+# Local gate for A2DP Receiver.
 #
-# This repository must never have a Git remote: every check runs on this
-# machine, and nothing is pushed, published, or deployed. CI workflow files are
-# retained for a future remote but are not evidence for a local task.
+# Runs the same format, lint, test, release-build, and license checks as GitHub
+# Actions. CI is the shared gate; this script is the authoritative check before
+# a commit or a local release build.
 
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
@@ -28,15 +28,6 @@ function Invoke-Step {
 
 Push-Location $repositoryRoot
 try {
-    $remotes = @(git remote)
-    if ($LASTEXITCODE -ne 0) {
-        throw 'git remote failed.'
-    }
-
-    if ($remotes.Count -gt 0) {
-        throw "This repository is local-only, but a remote is configured: $($remotes -join ', ')."
-    }
-
     if (-not (Get-Command cargo-deny -ErrorAction SilentlyContinue)) {
         throw 'cargo-deny is not installed. Run: cargo install cargo-deny --locked'
     }
