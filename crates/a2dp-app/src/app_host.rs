@@ -69,6 +69,17 @@ pub enum HostEvent {
     WorkerStopped,
 }
 
+/// Where the host resolves the audio endpoint and the startup state.
+enum HostEnvironment {
+    /// Query Windows: the real audio stack and the startup registry.
+    Real,
+    /// Use values resolved by the caller; used by the unit tests.
+    Fixed {
+        endpoint: RenderEndpoint,
+        startup_enabled: bool,
+    },
+}
+
 /// The composed application state and services.
 pub struct AppHost {
     worker: WorkerHandle,
@@ -91,14 +102,35 @@ pub struct AppHost {
 impl AppHost {
     /// Starts the host with the real Windows platform.
     pub fn start(paths: AppPaths, strings: Arc<UiStrings>) -> Result<Self, HostError> {
-        Self::start_with_platform(WindowsPlatform, paths, strings)
+        Self::start_with_environment(WindowsPlatform, paths, strings, HostEnvironment::Real)
     }
 
-    /// Starts the host with an explicit platform. Tests use a mock.
+    /// Starts the host with an explicit platform and a fixed environment.
+    ///
+    /// Tests use a mock platform and a synthetic audio endpoint, so a unit test
+    /// never touches WinRT, the audio stack, or the startup registry.
     pub fn start_with_platform<P: Platform>(
         platform: P,
         paths: AppPaths,
         strings: Arc<UiStrings>,
+    ) -> Result<Self, HostError> {
+        let endpoint = RenderEndpoint::fallback(strings.get(UiKey::NoDefaultOutput));
+        Self::start_with_environment(
+            platform,
+            paths,
+            strings,
+            HostEnvironment::Fixed {
+                endpoint,
+                startup_enabled: false,
+            },
+        )
+    }
+
+    fn start_with_environment<P: Platform>(
+        platform: P,
+        paths: AppPaths,
+        strings: Arc<UiStrings>,
+        environment: HostEnvironment,
     ) -> Result<Self, HostError> {
         let diagnostics = Arc::new(DiagnosticsReport::new());
         let file_sink = match DiagnosticFileSink::new(&diagnostics, &paths.log_directory) {
@@ -113,11 +145,23 @@ impl AppHost {
         let settings_store = SettingsStore::new(paths.settings.clone(), diagnostics.clone());
         let settings = settings_store.load();
 
-        let fallback = strings.get(UiKey::NoDefaultOutput);
-        let endpoint = default_render_endpoint_threaded(fallback);
-        log_endpoint(diagnostics.as_ref(), &endpoint);
+        let (endpoint, startup_enabled) = match environment {
+            HostEnvironment::Real => {
+                let fallback = strings.get(UiKey::NoDefaultOutput);
+                let endpoint = default_render_endpoint_threaded(fallback);
+                log_endpoint(diagnostics.as_ref(), &endpoint);
+                let startup_enabled = read_startup_status(diagnostics.as_ref());
+                (endpoint, startup_enabled)
+            }
+            HostEnvironment::Fixed {
+                endpoint,
+                startup_enabled,
+            } => {
+                log_endpoint(diagnostics.as_ref(), &endpoint);
+                (endpoint, startup_enabled)
+            }
+        };
 
-        let startup_enabled = read_startup_status(diagnostics.as_ref());
         let messages: Arc<dyn StateMessages> = strings.clone();
         let worker = Worker::<P>::spawn(platform, diagnostics.clone(), messages)?;
         if !worker.send(Command::Start) {

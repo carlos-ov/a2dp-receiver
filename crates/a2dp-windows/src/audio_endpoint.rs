@@ -32,6 +32,16 @@ impl RenderEndpoint {
     pub fn error(&self) -> Option<&Hresult> {
         self.error.as_ref()
     }
+
+    /// A fallback endpoint with no query error.
+    ///
+    /// Test hosts use this so a unit test never touches the real audio stack.
+    pub fn fallback(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            error: None,
+        }
+    }
 }
 
 /// Queries the default render endpoint.
