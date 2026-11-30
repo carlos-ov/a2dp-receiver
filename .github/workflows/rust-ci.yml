@@ -57,8 +57,9 @@ jobs:
       - name: Test
         shell: pwsh
         run: |
+          $env:CARGO_TERM_COLOR = "never"
           $log = Join-Path $env:RUNNER_TEMP "cargo-test.log"
-          $output = & cargo test --workspace --locked --no-fail-fast -- --format=terse 2>&1 |
+          $output = & cargo test --workspace --locked --no-fail-fast -- --format=terse --color=never 2>&1 |
             Tee-Object -FilePath $log | Out-String
           $code = $LASTEXITCODE
           Write-Output $output
