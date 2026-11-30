@@ -70,11 +70,27 @@ jobs:
               foreach ($name in $failed) {
                 Write-Output "::error title=Failed test::$name"
               }
-            } else {
-              Write-Output "::error title=Tests failed::cargo test exited with $code"
+            }
+            $context = Select-String -Path $log -Pattern 'FAILED|panicked|error: test failed|^---- |assertion|Running (unittests|tests)' |
+              ForEach-Object { $_.Line } | Select-Object -First 8
+            if (-not $context) {
+              $context = Get-Content $log | Where-Object { $_.Trim() } | Select-Object -Last 12
+            }
+            $index = 0
+            foreach ($line in $context) {
+              $index++
+              $safe = $line -replace '%', '%25' -replace "`r", '' -replace "`n", '%0A'
+              Write-Output "::error title=CI diagnostic $index::$safe"
             }
             exit $code
           }
+      - name: Upload the test log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-test-log
+          path: ${{ runner.temp }}/cargo-test.log
+          if-no-files-found: ignore
       - run: cargo build --workspace --release --locked
 
   deny:
